@@ -9,42 +9,40 @@ void ASTDumper::Dump(ModuleAST *module) {
 
 void ASTDumper::visitPrototype(PrototypeAST *proto) {
   INDENT();
-  llvm::errs() << "Proto '" << proto->getName() << "' " << loc(proto) << "\n";
-  for (int i = 0; i < curIndent; i++)
-    llvm::errs() << "  ";
-  llvm::errs() << "Params: [";
-  llvm::interleaveComma(proto->getArgs(), llvm::errs(),
-                        [](auto &arg) { llvm::errs() << arg->getName(); });
-  llvm::errs() << "]\n";
+  *os << "Proto '" << proto->getName() << "' " << loc(proto) << "\n";
+  os->indent(2 * curIndent);
+  *os << "Params: [";
+  llvm::interleaveComma(proto->getArgs(), *os,
+                        [&](auto &arg) { *os << arg->getName(); });
+  *os << "]\n";
 }
 
 void ASTDumper::visitFunction(FunctionAST *func) {
   INDENT();
-  llvm::errs() << "Function \n";
+  *os << "Function \n";
   visitor(func->getProto());
 
   INDENT();
-  llvm::errs() << "Block {\n";
+  *os << "Block {\n";
   for (auto *stmt : func->getBody())
     visitor(stmt);
-  for (int i = 0; i < curIndent; i++)
-    llvm::errs() << "  ";
-  llvm::errs() << "} // Block\n";
+  os->indent(2 * curIndent);
+  *os << "} // Block\n";
 }
 
 void ASTDumper::visitModule(ModuleAST *module) {
   INDENT();
-  llvm::errs() << "Module:\n";
+  *os << "Module:\n";
   for (auto *f : *module)
     visitor(f);
 }
 
 void ASTDumper::visitVarDecl(VarDeclStmtAST *stmt) {
   INDENT();
-  llvm::errs() << "VarDecl " << stmt->getName();
-  llvm::errs() << ": ";
+  *os << "VarDecl " << stmt->getName();
+  *os << ": ";
   printType(stmt->getType());
-  llvm::errs() << " " << loc(stmt) << "\n";
+  *os << " " << loc(stmt) << "\n";
 
   Indent level_(curIndent);
   visitor(stmt->getInitVal());
@@ -52,21 +50,21 @@ void ASTDumper::visitVarDecl(VarDeclStmtAST *stmt) {
 
 void ASTDumper::visitReturn(ReturnStmtAST *stmt) {
   INDENT();
-  llvm::errs() << "Return\n";
+  *os << "Return\n";
   {
     Indent level_(curIndent);
     if (stmt->getExpr().has_value()) {
       visitor(*stmt->getExpr());
     } else {
       INDENT();
-      llvm::errs() << "(void)\n";
+      *os << "(void)\n";
     }
   }
 }
 
 void ASTDumper::visitExprStmt(ExprStmtAST *stmt) {
   INDENT();
-  llvm::errs() << "ExprStmt " << loc(stmt) << "\n";
+  *os << "ExprStmt " << loc(stmt) << "\n";
   {
     Indent level_(curIndent);
     visitor(stmt->getExpr());
@@ -75,41 +73,41 @@ void ASTDumper::visitExprStmt(ExprStmtAST *stmt) {
 
 void ASTDumper::visitNumber(NumberExprAST *expr) {
   INDENT();
-  llvm::errs() << expr->getValue() << " " << loc(expr) << "\n";
+  *os << expr->getValue() << " " << loc(expr) << "\n";
 }
 
 void ASTDumper::printLit(ExprAST *litOrNum) {
   if (auto *num = llvm::dyn_cast<NumberExprAST>(litOrNum)) {
-    llvm::errs() << num->getValue();
+    *os << num->getValue();
     return;
   }
   auto *literal = llvm::cast<LiteralExprAST>(litOrNum);
 
-  llvm::errs() << "<";
-  llvm::interleaveComma(literal->getDims(), llvm::errs());
-  llvm::errs() << ">";
+  *os << "<";
+  llvm::interleaveComma(literal->getDims(), *os);
+  *os << ">";
 
-  llvm::errs() << "[ ";
-  llvm::interleaveComma(literal->getValues(), llvm::errs(),
+  *os << "[ ";
+  llvm::interleaveComma(literal->getValues(), *os,
                         [&](auto &elt) { printLit(elt); });
-  llvm::errs() << "]";
+  *os << "]";
 }
 
 void ASTDumper::visitLiteral(LiteralExprAST *expr) {
   INDENT();
-  llvm::errs() << "Literal: ";
+  *os << "Literal: ";
   printLit(expr);
-  llvm::errs() << " " << loc(expr) << "\n";
+  *os << " " << loc(expr) << "\n";
 }
 
 void ASTDumper::visitVariable(VariableExprAST *expr) {
   INDENT();
-  llvm::errs() << "var: " << expr->getName() << " " << loc(expr) << "\n";
+  *os << "var: " << expr->getName() << " " << loc(expr) << "\n";
 }
 
 void ASTDumper::visitBinary(BinaryExprAST *expr) {
   INDENT();
-  llvm::errs() << "BinOp: " << expr->getOp() << " " << loc(expr) << "\n";
+  *os << "BinOp: " << expr->getOp() << " " << loc(expr) << "\n";
   {
     Indent level_(curIndent);
     visitor(expr->getLHS());
@@ -119,7 +117,7 @@ void ASTDumper::visitBinary(BinaryExprAST *expr) {
 
 void ASTDumper::visitFunctionCall(CallExprAST *expr) {
   INDENT();
-  llvm::errs() << "Call '" << expr->getCallee() << "' [ " << loc(expr) << "\n";
+  *os << "Call '" << expr->getCallee() << "' [ " << loc(expr) << "\n";
   {
     Indent level_(curIndent);
     for (auto *arg : expr->getArgs()) {
@@ -127,36 +125,36 @@ void ASTDumper::visitFunctionCall(CallExprAST *expr) {
     }
   }
   INDENT();
-  llvm::errs() << "]\n";
+  *os << "]\n";
 }
 
 void ASTDumper::visitPrint(PrintExprAST *expr) {
   INDENT();
-  llvm::errs() << "Print [ " << loc(expr) << "\n";
+  *os << "Print [ " << loc(expr) << "\n";
   {
     Indent level_(curIndent);
     visitor(expr->getArg());
   }
   INDENT();
-  llvm::errs() << "]\n";
+  *os << "]\n";
 }
 
 void ASTDumper::visitTranspose(TransposeExprAST *expr) {
   INDENT();
-  llvm::errs() << "Transpose [ " << loc(expr) << "\n";
+  *os << "Transpose [ " << loc(expr) << "\n";
   {
     Indent level_(curIndent);
     visitor(expr->getArg());
   }
   INDENT();
-  llvm::errs() << "]\n";
+  *os << "]\n";
 }
 
 void ASTDumper::printType(std::optional<VarType *> type) {
-  llvm::errs() << "<";
+  *os << "<";
   if (type && *type)
-    llvm::interleaveComma((*type)->shape, llvm::errs());
-  llvm::errs() << ">";
+    llvm::interleaveComma((*type)->shape, *os);
+  *os << ">";
 }
 
 }} // namespace lucid_frontend::toy

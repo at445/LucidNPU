@@ -58,15 +58,13 @@ if(FILECHECK_EXECUTABLE)
       COMMENT "Run ${name}")
   endfunction()
 
-  # Toy MLIR: basics, matmul, integration (no -opt)
+  # Toy MLIR after canonicalization and CSE.
   add_lucid_c_suite(ToyMLIRSuite -emit=toy toy)
-  # Toy MLIR with optimizations: canonicalizer + CSE + shape-inference opts
-  add_lucid_c_suite(ToyMLIROptSuite "-emit=toy -opt" toy/opt)
-  # Affine MLIR: basic lowering (no loop fusion)
+  # Affine MLIR immediately after lowering (before affine optimizations).
   add_lucid_c_suite(AffineMLIRSuite "-emit=affine" affine/no-opt)
-  # Affine MLIR with optimizations: loop fusion + scalar replacement
-  add_lucid_c_suite(AffineMLIROptSuite "-emit=affine -opt" affine/opt)
-  # Linalg MLIR: toy ops lowered to linalg + tensor dialects
+  # Affine MLIR after loop fusion and scalar replacement.
+  add_lucid_c_suite(AffineMLIROptSuite "-emit=affine-opt" affine/opt)
+  # Linalg MLIR: optional export branch, separate from the Affine pipeline.
   add_lucid_c_suite(LinalgMLIRSuite -emit=linalg linalg)
   # LLVM MLIR: reserved for future
   # add_lucid_c_suite(LLVMMLIRSuite -emit=llvm-mlir llvm-mlir)

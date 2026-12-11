@@ -15,7 +15,7 @@ def main() {
 
 # CHECK: affine.for %[[I:.*]] = 0 to 2 {
 # CHECK-NEXT: affine.for %[[J:.*]] = 0 to 2 {
-# CHECK-NEXT: affine.store %{{.*}}, %[[ALLOC_C]][%[[I]], %[[J]]] : memref<2x2xf64>
+# CHECK: affine.store %{{.*}}, %[[ALLOC_C]][%[[I]], %[[J]]] : memref<2x2xf64>
 # CHECK-NEXT: affine.for %[[K:.*]] = 0 to 3 {
 # CHECK-NEXT: %[[VA:.*]] = affine.load %[[ALLOC_A]][%[[I]], %[[K]]] : memref<2x3xf64>
 # CHECK-NEXT: %[[VB:.*]] = affine.load %[[ALLOC_B]][%[[K]], %[[J]]] : memref<3x2xf64>

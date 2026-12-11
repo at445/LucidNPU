@@ -47,46 +47,50 @@
 using namespace lucid_frontend::toy;
 namespace cl = llvm::cl;
 namespace {
-    enum Action {
-        None, 
-        DumpAST, 
-        DumpMLIRToy,
-        DumpMLIRLinalg,
-        DumpMLIRAffine,
-        DumpMLIRLLVM,
-        DumpLLVM,
-    };
+enum class Stage {
+  None,
+  AST,
+  ToyInitial,
+  ToyInline,
+  ToyShape,
+  ToyOpt,
+  Linalg,
+  Affine,
+  AffineOpt,
+  LLVMDialect,
+  LLVMIR,
+  Trace,
+};
 
-    enum RunMode {
-        Native,
-        JIT,
-    };
-}
+enum class RunMode { Native, JIT };
+} // namespace
 
 static cl::opt<std::string> inputFileName(cl::Positional,
                                           cl::desc("<input toy file>"),
                                           cl::init("-"),
                                           cl::value_desc("filename"));
 
-static cl::opt<enum Action> emitAction( "emit", 
-                                        cl::desc("Select the kind of output desired"),
-                                        cl::values(clEnumValN(DumpAST, "ast", "dump AST")),
-                                        cl::values(clEnumValN(DumpMLIRToy, "toy", "dump toy MLIR")),
-                                        cl::values(clEnumValN(DumpMLIRLinalg, "linalg", "dump linalg MLIR")),
-                                        cl::values(clEnumValN(DumpMLIRAffine, "affine", "dump affine Dialect")),
-                                        cl::values(clEnumValN(DumpMLIRLLVM, "LLVM", "dump LLVM Dialect")),
-                                        cl::values(clEnumValN(DumpLLVM, "llvm-ir", "dump llvm IR"))
-                                    );
+static cl::opt<Stage> emitStage(
+    "emit", cl::desc("Stop after and dump the selected compilation stage"),
+    cl::values(clEnumValN(Stage::AST, "ast", "AST")),
+    cl::values(clEnumValN(Stage::ToyInitial, "toy-initial", "initial Toy IR")),
+    cl::values(clEnumValN(Stage::ToyInline, "toy-inline", "inlined Toy IR")),
+    cl::values(clEnumValN(Stage::ToyShape, "toy-shape", "shape-inferred Toy IR")),
+    cl::values(clEnumValN(Stage::ToyOpt, "toy", "canonicalized Toy IR")),
+    cl::values(clEnumValN(Stage::ToyOpt, "toy-opt", "canonicalized Toy IR")),
+    cl::values(clEnumValN(Stage::Linalg, "linalg", "Linalg IR")),
+    cl::values(clEnumValN(Stage::Affine, "affine", "lowered Affine IR")),
+    cl::values(clEnumValN(Stage::AffineOpt, "affine-opt", "optimized Affine IR")),
+    cl::values(clEnumValN(Stage::LLVMDialect, "LLVM", "LLVM dialect")),
+    cl::values(clEnumValN(Stage::LLVMIR, "llvm-ir", "LLVM IR")),
+    cl::values(clEnumValN(Stage::Trace, "trace", "all eight compilation stages")));
 
-static cl::opt<enum RunMode> runMode("run",
-                                     cl::desc("Select how to run the program"),
-                                     cl::values(clEnumValN(Native, "native", "generate native executable (default)")),
-                                     cl::values(clEnumValN(JIT, "jit", "JIT compile and run")),
-                                     cl::init(Native));
-
-static cl::opt<bool> enableOpt("opt",
-                               cl::desc("Enable optimizations (canonicalizer, CSE, shape inference)"),
-                               cl::init(false));
+static cl::opt<RunMode> runMode(
+    "run", cl::desc("Select how to run the program"),
+    cl::values(clEnumValN(RunMode::Native, "native",
+                          "generate native executable (default)")),
+    cl::values(clEnumValN(RunMode::JIT, "jit", "JIT compile and run")),
+    cl::init(RunMode::Native));
 
 /// Returns a lucid_frontend AST resulting from parsing the file or a nullptr on error.
 static ModuleAST * parseInputFile(llvm::StringRef filename) {
@@ -103,64 +107,120 @@ static ModuleAST * parseInputFile(llvm::StringRef filename) {
   return parser.parseModule();
 }
 
-static mlir::OwningOpRef<mlir::ModuleOp> MLIRLowerProcess(mlir::MLIRContext &context, ModuleAST * moduleAST, bool needLLVM) 
-{
-    // Register the func dialect inliner extension
-    mlir::DialectRegistry registry;
-    mlir::LLVM::registerInlinerInterface(registry);
-    mlir::func::registerInlinerExtension(registry);
-    
-    context.appendDialectRegistry(registry);
-    // Load our Dialect in this MLIR Context.
-    context.getOrLoadDialect<ToyDialect>();
-    mlir::OwningOpRef<mlir::ModuleOp> module = mlirGen(context, *moduleAST);
-    if (!module) {
-        llvm::errs() << "MLIR generation failed\n";
-        return nullptr;
-    }
-    mlir::PassManager pm(module.get()->getName());
-    // Apply any generic pass manager command line options and run the pipeline.
-    if (mlir::failed(mlir::applyPassManagerCLOptions(pm))) return nullptr;
-    pm.addPass(mlir::createInlinerPass());
+static mlir::OwningOpRef<mlir::ModuleOp>
+MLIRLowerProcess(mlir::MLIRContext &context, ModuleAST *moduleAST) {
+  mlir::DialectRegistry registry;
+  mlir::LLVM::registerInlinerInterface(registry);
+  mlir::func::registerInlinerExtension(registry);
+  context.appendDialectRegistry(registry);
+  context.getOrLoadDialect<ToyDialect>();
 
-    auto needCaonicalizer = (needLLVM || emitAction >= Action::DumpMLIRAffine);
-    auto lowering2Linalg = (emitAction == Action::DumpMLIRLinalg);
-    auto lowering2Affine = (needLLVM || emitAction >= Action::DumpMLIRAffine);
-    auto lowering2LLVM = (needLLVM || emitAction >= Action::DumpMLIRLLVM);
-    mlir::OpPassManager &shapePM = pm.nest<FuncOp>();
-    shapePM.addPass(createShapeInferencePass());
-
-    if (enableOpt || needCaonicalizer) {
-        shapePM.addPass(mlir::createCanonicalizerPass());
-        shapePM.addPass(mlir::createCSEPass());
+  const bool dumpTrace = emitStage == Stage::Trace;
+  const Stage stopStage = dumpTrace ? Stage::LLVMIR : emitStage;
+  auto dump = [&](llvm::StringRef title, mlir::ModuleOp module) {
+    if (!dumpTrace)
+      return;
+    llvm::outs() << "\n//===--- " << title << " ---===//\n";
+    module.print(llvm::outs());
+    llvm::outs() << "\n";
+  };
+  auto runPipeline = [&](mlir::ModuleOp module, mlir::PassManager &pm,
+                         llvm::StringRef stage) -> bool {
+    if (mlir::failed(mlir::applyPassManagerCLOptions(pm)) ||
+        mlir::failed(pm.run(module))) {
+      llvm::errs() << "Compilation failed before " << stage << "\n";
+      return false;
     }
+    dump(stage, module);
+    return true;
+  };
 
-    if (lowering2Linalg) {
-        pm.addPass(createLinalgLoweringPass());
-    }
-
-    if (lowering2Affine) {
-        pm.addPass(createAffineLoweringPass());
-        mlir::OpPassManager &optPM = pm.nest<mlir::func::FuncOp>();
-        // Add a few cleanups post lowering.
-        optPM.addPass(mlir::createCanonicalizerPass());
-        optPM.addPass(mlir::createCSEPass());
-        if (enableOpt) {
-            // Add optimizations 
-            optPM.addPass(mlir::affine::createLoopFusionPass());
-            optPM.addPass(mlir::affine::createAffineScalarReplacementPass());
-        }
-    }
-
-    if (lowering2LLVM) {
-        pm.addPass(createLowerToLLVMPass());
-        pm.addPass(mlir::LLVM::createDIScopeForLLVMFuncOpPass());
-    }
-
-    if (mlir::failed(pm.run(*module))) {
-        return nullptr;
-    }
+  // 2. Initial Toy dialect.
+  auto module = mlirGen(context, *moduleAST);
+  if (!module || mlir::failed(mlir::verify(*module))) {
+    llvm::errs() << "MLIR generation or initial IR verification failed\n";
+    return nullptr;
+  }
+  dump("2. Initial Toy dialect", *module);
+  if (stopStage == Stage::ToyInitial)
     return module;
+
+  // 3. Inlined Toy dialect.
+  {
+    mlir::PassManager pm(&context);
+    pm.addPass(mlir::createInlinerPass());
+    if (!runPipeline(*module, pm, "3. Toy dialect after inlining"))
+      return nullptr;
+  }
+  if (stopStage == Stage::ToyInline)
+    return module;
+
+  // 4. Toy dialect after shape inference.
+  {
+    mlir::PassManager pm(&context);
+    pm.nest<FuncOp>().addPass(createShapeInferencePass());
+    if (!runPipeline(*module, pm, "4. Toy dialect after shape inference"))
+      return nullptr;
+  }
+  if (stopStage == Stage::ToyShape)
+    return module;
+
+  // 5. Canonicalize and eliminate common subexpressions while still in Toy.
+  {
+    mlir::PassManager pm(&context);
+    auto &funcPM = pm.nest<FuncOp>();
+    funcPM.addPass(mlir::createCanonicalizerPass());
+    funcPM.addPass(mlir::createCSEPass());
+    if (!runPipeline(*module, pm,
+                     "5. Toy dialect after canonicalizer and CSE"))
+      return nullptr;
+  }
+  if (stopStage == Stage::ToyOpt)
+    return module;
+
+  // Optional export branch; Linalg is not part of the main Affine pipeline.
+  if (stopStage == Stage::Linalg) {
+    mlir::PassManager pm(&context);
+    pm.addPass(createLinalgLoweringPass());
+    if (!runPipeline(*module, pm, "Linalg dialect"))
+      return nullptr;
+    return module;
+  }
+
+  // 6. Affine dialect immediately after lowering.
+  {
+    mlir::PassManager pm(&context);
+    pm.addPass(createAffineLoweringPass());
+    if (!runPipeline(*module, pm, "6. Affine dialect after lowering"))
+      return nullptr;
+  }
+  if (stopStage == Stage::Affine)
+    return module;
+
+  // 7. Canonicalize, eliminate CSEs, fuse loops, and replace affine scalars.
+  {
+    mlir::PassManager pm(&context);
+    auto &funcPM = pm.nest<mlir::func::FuncOp>();
+    funcPM.addPass(mlir::createCanonicalizerPass());
+    funcPM.addPass(mlir::createCSEPass());
+    funcPM.addPass(mlir::affine::createLoopFusionPass());
+    funcPM.addPass(mlir::affine::createAffineScalarReplacementPass());
+    if (!runPipeline(*module, pm, "7. Affine dialect after optimizations"))
+      return nullptr;
+  }
+  if (stopStage == Stage::AffineOpt)
+    return module;
+
+  // LLVM dialect is an intermediate step; LLVM IR itself is stage 8.
+  mlir::PassManager pm(&context);
+  pm.addPass(createLowerToLLVMPass());
+  pm.addPass(mlir::LLVM::createDIScopeForLLVMFuncOpPass());
+  if (mlir::failed(mlir::applyPassManagerCLOptions(pm)) ||
+      mlir::failed(pm.run(*module))) {
+    llvm::errs() << "Compilation failed before LLVM IR\n";
+    return nullptr;
+  }
+  return module;
 }
 
 std::unique_ptr<llvm::Module> lowerTollvm(llvm::LLVMContext& llvmContext, mlir::ModuleOp module) {
@@ -199,10 +259,8 @@ std::unique_ptr<llvm::Module> lowerTollvm(llvm::LLVMContext& llvmContext, mlir::
     }
     mlir::ExecutionEngine::setupTargetTripleAndDataLayout(llvmModule.get(),
                                                             tmOrError.get().get());
-    /// Optionally run an optimization pipeline over the llvm module.
     auto optPipeline = mlir::makeOptimizingTransformer(
-        /*optLevel=*/enableOpt ? 3 : 0, /*sizeLevel=*/0,
-        /*targetMachine=*/nullptr);
+        /*optLevel=*/3, /*sizeLevel=*/0, /*targetMachine=*/nullptr);
     if (auto err = optPipeline(llvmModule.get())) {
         llvm::errs() << "Failed to optimize LLVM IR " << err << "\n";
         return nullptr;
@@ -299,54 +357,58 @@ int compileNative(std::unique_ptr<llvm::Module> llvmModule, llvm::StringRef outp
 }
 
 int main(int argc, char **argv) {
-    mlir::registerPassManagerCLOptions();
-    cl::ParseCommandLineOptions(argc, argv, "this is a tool for LucidNPU, it will convert the Toy Language to Toy dialect format");
+  mlir::registerPassManagerCLOptions();
+  cl::ParseCommandLineOptions(
+      argc, argv, "this is a tool for LucidNPU, it will convert the Toy Language to Toy dialect format");
 
-    auto moduleAST = parseInputFile(inputFileName);
-    if (!moduleAST) {
-        llvm::errs() << "AST generation failed\n";
-        return 1;
-    }
+  auto moduleAST = parseInputFile(inputFileName);
+  if (!moduleAST) {
+    llvm::errs() << "AST generation failed\n";
+    return 1;
+  }
 
-    if (emitAction == Action::DumpAST) {
-        ASTDumper::getInstance().Dump(moduleAST);
-        return 0;
-    }
+  // 1. AST. Trace sends every artifact to stdout in pipeline order.
+  const bool dumpTrace = emitStage == Stage::Trace;
+  if (emitStage == Stage::AST || dumpTrace) {
+    llvm::raw_ostream &output = dumpTrace ? llvm::outs() : llvm::errs();
+    if (dumpTrace)
+      output << "//===--- 1. AST ---===//\n";
+    ASTDumper::getInstance().setOutput(output);
+    ASTDumper::getInstance().Dump(moduleAST);
+    if (emitStage == Stage::AST && !dumpTrace)
+      return 0;
+  }
 
-    // Only lower all the way to the LLVM dialect when we actually need LLVM IR
-    // (either to dump llvm-ir, or to JIT/native-compile when no -emit level is
-    // requested). Otherwise stop the pipeline at the requested dialect level so
-    // that -emit=toy / -emit=affine / -emit=LLVM dump the expected IR.
-    bool needLLVM = (emitAction == Action::None) || (emitAction == Action::DumpLLVM);
-    mlir::MLIRContext context;
-    mlir::OwningOpRef<mlir::ModuleOp> module = MLIRLowerProcess(context, moduleAST, needLLVM);
-    if (!module) {
-        llvm::errs() << "mlir generation or lowering failed\n";
-        return 1;
-    }
+  mlir::MLIRContext context;
+  auto module = MLIRLowerProcess(context, moduleAST);
+  if (!module) {
+    llvm::errs() << "MLIR generation or lowering failed\n";
+    return 1;
+  }
 
-    // Dump MLIR at the requested level
-    if (emitAction >= Action::DumpMLIRToy && emitAction <= Action::DumpMLIRLLVM) {
-        module->dump();
-        return 0;
-    }
+  if (emitStage != Stage::None && emitStage != Stage::LLVMIR && !dumpTrace) {
+    module->print(llvm::outs());
+    llvm::outs() << "\n";
+    return 0;
+  }
 
-    auto llvmContext = std::make_unique<llvm::LLVMContext>();
-    auto llvmModule = lowerTollvm(*llvmContext, *module);
-    if (!llvmModule) {
-        llvm::errs() << "llvm lowering failed\n";
-        return 1;
-    }
+  auto llvmContext = std::make_unique<llvm::LLVMContext>();
+  auto llvmModule = lowerTollvm(*llvmContext, *module);
+  if (!llvmModule) {
+    llvm::errs() << "LLVM lowering failed\n";
+    return 1;
+  }
 
-    if (emitAction == Action::DumpLLVM) {
-        llvmModule->dump();
-        return 0;
-    }
+  // 8. LLVM IR, as distinct from the preceding LLVM dialect.
+  if (dumpTrace)
+    llvm::outs() << "\n//===--- 8. LLVM IR ---===//\n";
+  if (emitStage == Stage::LLVMIR || dumpTrace) {
+    llvmModule->print(llvm::outs(), nullptr);
+    llvm::outs() << "\n";
+    return 0;
+  }
 
-    if (runMode == JIT) {
-        return runJit(std::move(llvmContext), std::move(llvmModule));
-    }
-
-    // Native: generate executable
-    return compileNative(std::move(llvmModule), "a.out");
+  if (runMode == RunMode::JIT)
+    return runJit(std::move(llvmContext), std::move(llvmModule));
+  return compileNative(std::move(llvmModule), "a.out");
 }

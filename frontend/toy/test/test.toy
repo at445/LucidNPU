@@ -1,8 +1,41 @@
 
-# ReshapeOpLowering scenarios:
-#   ./build/bin/lucid-toy frontend/toy/test/test.toy -emit=linalg
+# Comprehensive end-to-end example:
+#   ./build/bin/lucid-toy frontend/toy/test/test.toy -emit=trace
+#   ./build/bin/lucid-toy frontend/toy/test/test.toy --run=jit
+
+# Function inlining, shape inference, matrix multiplication and elementwise ops.
+def affine_transform(input, weights, bias) {
+  return input @ weights + bias;
+}
+
 def main() {
-  var a<2, 3> = [1, 2, 3, 4, 5, 6];
-  var t = transpose(a);
-  print(a @ t);
+  # Scalar arithmetic.
+  var scale = (2 + 4) / 2;
+  print(scale);
+
+  # A 2x3 batch and a 3x2 weight matrix produce a 2x2 result.
+  var input = [[1, 2, 3], [4, 5, 6]];
+  var weights = [[1, 0], [0, 1], [1, 1]];
+  var bias = [[1, 1], [1, 1]];
+  var projected = affine_transform(input, weights, bias);
+
+  # Transpose and chained elementwise arithmetic.
+  var twos<2, 2> = [2, 2, 2, 2];
+  var transformed = transpose((projected + projected) * twos - bias);
+  print(transformed);
+
+  # Explicit declarations perform implicit reshape and shape inference.
+  var flattened<4> = projected;
+  var restored<2, 2> = flattened;
+  var squared<2, 2> = [1, 2, 3, 4];
+  var denominator<2, 2> = [2, 2, 2, 2];
+  var combined = restored + squared / denominator;
+  print(combined);
+
+  # Matrix/vector and vector/vector matrix multiplication.
+  var vector = [1, 2, 3];
+  var row_vector = vector @ weights;
+  print(row_vector);
+  print(input @ vector);
+  print(vector @ vector);
 }

@@ -31,6 +31,7 @@ public:
     return instance;
   }
 
+  void setOutput(llvm::raw_ostream &outputStream) { os = &outputStream; }
   void Dump(ModuleAST *module);
 
 private:
@@ -59,11 +60,12 @@ private:
 
   void INDENT() {
     for (int i = 0; i < curIndent; i++) {
-      llvm::errs() << "  ";
+      os->indent(2);
     }
   }
 
   int curIndent = 0;
+  llvm::raw_ostream *os = &llvm::errs();
 };
 }} // namespace lucid_frontend::toy
 #endif

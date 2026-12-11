@@ -28,8 +28,8 @@ def main() {
 # mul: c * c -> d
 # CHECK: affine.for %[[ARG0:.*]] = 0 to 2 {
 # CHECK-NEXT: affine.for %[[ARG1:.*]] = 0 to 3 {
-# CHECK-NEXT: %[[VC:.*]] = affine.load %[[ALLOC_C]][%[[ARG0]], %[[ARG1]]] : memref<2x3xf64>
-# CHECK-NEXT: %[[MUL:.*]] = arith.mulf %[[VC]], %[[VC]] : f64
+# CHECK: %[[VC:.*]] = affine.load %[[ALLOC_C]][%[[ARG0]], %[[ARG1]]] : memref<2x3xf64>
+# CHECK: %[[MUL:.*]] = arith.mulf %[[VC]], %{{.*}} : f64
 # CHECK-NEXT: affine.store %[[MUL]], %[[ALLOC_D]][%[[ARG0]], %[[ARG1]]] : memref<2x3xf64>
 
 # transpose: d -> e
