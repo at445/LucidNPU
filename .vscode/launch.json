@@ -8,7 +8,7 @@
             "program": "${workspaceFolder}/build/bin/lucid-toy",
             "args": [
                 "${workspaceFolder}/frontend/toy/test/test.toy",
-                "--emit=linalg"
+                "--emit=affine"
             ],
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "Build lucid-toy (Debug)",
