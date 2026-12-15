@@ -67,7 +67,7 @@ def Perf_TargetDefOp : Perf_Op<"target_def", [Symbol, NoMemoryEffect]> {
     SymbolNameAttr:$sym_name,
     Perf_TargetAttr:$config
   );
-  let assemblyFormat = "$sym_name $config attr-dict";
+  let hasCustomAssemblyFormat = 1;
   let hasVerifier = 1;
 }
 

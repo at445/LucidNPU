@@ -37,6 +37,29 @@ static LogicalResult verifyPerfSpaceMemref(Operation *op, Type type,
 }
 
 //===----------------------------------------------------------------------===//
+// perf.target_def assembly
+//===----------------------------------------------------------------------===//
+
+ParseResult TargetDefOp::parse(OpAsmParser &parser, OperationState &result) {
+  StringAttr name;
+  if (parser.parseSymbolName(name, "sym_name", result.attributes))
+    return failure();
+
+  TargetAttr target;
+  if (parser.parseCustomAttributeWithFallback(target))
+    return failure();
+  result.attributes.set("config", target);
+  return success();
+}
+
+void TargetDefOp::print(OpAsmPrinter &printer) {
+  printer << ' ';
+  printer.printSymbolName(getSymName());
+  printer << ' ';
+  printer.printAttributeWithoutType(getConfig());
+}
+
+//===----------------------------------------------------------------------===//
 // perf.target_def verifier
 //===----------------------------------------------------------------------===//
 
