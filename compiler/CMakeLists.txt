@@ -3,13 +3,17 @@ set(TARGET_NAME lucid-opt)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_subdirectory(include/perf/dialect)
 add_subdirectory(lib/perf/dialect)
+add_subdirectory(lib/planning)
 
 set(${TARGET_NAME}_LIBS
     MLIRPerfDialect
+    MLIRLucidPlanning
     MLIRArithDialect
     MLIRFuncDialect
+    MLIRLinalgDialect
     MLIRMemRefDialect
     MLIRSCFDialect
+    MLIRTensorDialect
     MLIROptLib
     MLIRIR
     MLIRParser

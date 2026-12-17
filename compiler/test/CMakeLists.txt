@@ -10,18 +10,30 @@ if(FILECHECK_EXECUTABLE)
     "${CMAKE_CURRENT_SOURCE_DIR}/*.mlir")
 
   foreach(test_file IN LISTS COMPILER_MLIR_TESTS)
+    file(READ "${test_file}" test_contents)
+    string(REGEX MATCH "(^|\n)// RUN: ([^\n]+)" run_match "${test_contents}")
+    if(NOT run_match)
+      message(FATAL_ERROR "${test_file} has no // RUN: line")
+    endif()
+    set(run_line "${CMAKE_MATCH_2}")
+    set(run_command "${run_line}")
+    string(REPLACE "%s" "${test_file}" run_command "${run_command}")
+    string(REPLACE "lucid-opt" "$<TARGET_FILE:lucid-opt>"
+      run_command "${run_command}")
+
     file(RELATIVE_PATH test_rel ${CMAKE_CURRENT_SOURCE_DIR} ${test_file})
     string(REPLACE "/" "_" test_id ${test_rel})
     string(REPLACE ".mlir" "" test_id ${test_id})
 
     add_test(NAME CompilerMLIRSuite.${test_id}
-      COMMAND bash -c
-        "set -o pipefail; \
-         \"$<TARGET_FILE:lucid-opt>\" \"${test_file}\" 2>&1 \
-         | \"${FILECHECK_EXECUTABLE}\" \"${test_file}\"")
+      COMMAND bash -c "set -o pipefail; ${run_command}")
     set_tests_properties(CompilerMLIRSuite.${test_id} PROPERTIES
       LABELS "compiler;compiler-mlir"
       WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(test_contents MATCHES "(^|\n)// UNSUPPORTED:")
+      set_tests_properties(CompilerMLIRSuite.${test_id}
+        PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
   endforeach()
 
   add_custom_target(check-compiler
