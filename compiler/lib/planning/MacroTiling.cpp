@@ -177,4 +177,5 @@ lucid::planning::createMacroTilingPass(int64_t tileM, int64_t tileN) {
 
 void lucid::planning::registerPlanningPasses() {
   mlir::PassRegistration<MacroTilingPass>();
+  registerMatchJPipelinePass();
 }

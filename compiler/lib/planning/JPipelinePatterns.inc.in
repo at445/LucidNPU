@@ -1,0 +1,5 @@
+// Generated from JPipelinePatterns.mlir by CMake. Do not edit.
+static constexpr unsigned char kJPipelinePatterns[] = {
+    @J_PIPELINE_PDL_BYTES@ 0x00};
+static constexpr size_t kJPipelinePatternsSize =
+    sizeof(kJPipelinePatterns) - 1;
