@@ -19,6 +19,18 @@ namespace {
 
 constexpr llvm::StringLiteral kCandidateAttr = "lucid.pipeline_candidate";
 
+/// Typed handles captured while the complete macro-tiled data flow is matched.
+/// These are non-owning IR handles and must be consumed before mutating the IR.
+struct JPipelineMatch {
+  mlir::scf::ForOp outer;
+  mlir::scf::ForOp inner;
+  mlir::tensor::ExtractSliceOp aSlice;
+  mlir::tensor::ExtractSliceOp bSlice;
+  mlir::tensor::ExtractSliceOp cSlice;
+  mlir::linalg::MatmulOp matmul;
+  mlir::tensor::InsertSliceOp insert;
+};
+
 bool isValueOffset(mlir::OpFoldResult actual, mlir::Value expected) {
   auto value = actual.dyn_cast<mlir::Value>();
   return value && value == expected;
@@ -69,13 +81,10 @@ mlir::RankedTensorType getStaticMatrix(mlir::Value value) {
   return type && type.hasStaticShape() && type.getRank() == 2 ? type : nullptr;
 }
 
-/// PDL captures the matmul-to-insert edge. This checks the slice producers
-/// and loop regions, which PDL does not model directly. Accept the same form
-/// as MacroTilingPass for the initial four-column pipeline exercise.
-mlir::LogicalResult isMacroTiledJMatmul(
-    mlir::PatternRewriter &, mlir::linalg::MatmulOp matmul,
-    mlir::tensor::InsertSliceOp insert,
-    llvm::SmallVectorImpl<mlir::scf::ForOp> &candidates) {
+/// PDL captures the matmul-to-insert edge. Recover the slice producers and
+/// their surrounding loops before checking each independent structural rule.
+JPipelineMatch getJPipelineMatch(mlir::linalg::MatmulOp matmul,
+                                 mlir::tensor::InsertSliceOp insert) {
   auto aSlice = matmul.getDpsInputOperand(0)
                     ->get().getDefiningOp<mlir::tensor::ExtractSliceOp>();
   auto bSlice = matmul.getDpsInputOperand(1)
@@ -84,83 +93,109 @@ mlir::LogicalResult isMacroTiledJMatmul(
                     ->get().getDefiningOp<mlir::tensor::ExtractSliceOp>();
   if (!aSlice || !bSlice || !cSlice ||
       aSlice.getSource().getDefiningOp<mlir::tensor::ExtractSliceOp>())
-    return mlir::failure();
+    return {};
 
   auto inner = llvm::dyn_cast<mlir::scf::ForOp>(insert->getParentOp());
-  if (!inner || inner.getBody() != insert->getBlock() ||
-      inner.getInitArgs().size() != 1 || inner.getNumResults() != 1 ||
-      inner.getBody()->getOperations().size() != 5)
-    return mlir::failure();
-
+  if (!inner)
+    return {};
   auto outer = llvm::dyn_cast<mlir::scf::ForOp>(inner->getParentOp());
-  if (!outer || inner->getBlock() != outer.getBody() ||
-      outer.getInitArgs().size() != 1 || outer.getNumResults() != 1 ||
-      aSlice->getBlock() != outer.getBody() ||
-      inner.getInitArgs()[0] != outer.getRegionIterArg(0) ||
-      cSlice.getSource() != inner.getRegionIterArg(0) ||
-      insert.getDest() != inner.getRegionIterArg(0))
-    return mlir::failure();
+  if (!outer)
+    return {};
 
-  mlir::Value i = outer.getInductionVar();
-  mlir::Value j = inner.getInductionVar();
-  if (!hasSliceGeometry(aSlice, i, int64_t{0},
-                        {aSlice.getResultType().getDimSize(0),
-                         aSlice.getResultType().getDimSize(1)}) ||
-      !hasSliceGeometry(bSlice, int64_t{0}, j,
-                        {bSlice.getResultType().getDimSize(0),
-                         bSlice.getResultType().getDimSize(1)}) ||
-      !hasSliceGeometry(cSlice, i, j,
-                        {cSlice.getResultType().getDimSize(0),
-                         cSlice.getResultType().getDimSize(1)}) ||
-      !hasSliceGeometry(insert, i, j,
-                        {insert.getSourceType().getDimSize(0),
-                         insert.getSourceType().getDimSize(1)}))
-    return mlir::failure();
+  return {outer, inner, aSlice, bSlice, cSlice, matmul, insert};
+}
 
-  auto aType = getStaticMatrix(aSlice.getSource());
-  auto bType = getStaticMatrix(bSlice.getSource());
-  auto cType = getStaticMatrix(cSlice.getSource());
-  auto aTile = getStaticMatrix(aSlice.getResult());
-  auto bTile = getStaticMatrix(bSlice.getResult());
-  auto cTile = getStaticMatrix(cSlice.getResult());
+bool hasCanonicalLoopStructure(JPipelineMatch match) {
+  return match.inner.getBody() == match.insert->getBlock() &&
+         match.inner.getInitArgs().size() == 1 &&
+         match.inner.getNumResults() == 1 &&
+         match.inner.getBody()->getOperations().size() == 5 &&
+         match.inner->getBlock() == match.outer.getBody() &&
+         match.outer.getInitArgs().size() == 1 &&
+         match.outer.getNumResults() == 1 &&
+         match.aSlice->getBlock() == match.outer.getBody() &&
+         match.inner.getInitArgs()[0] == match.outer.getRegionIterArg(0) &&
+         match.cSlice.getSource() == match.inner.getRegionIterArg(0) &&
+         match.insert.getDest() == match.inner.getRegionIterArg(0);
+}
+
+bool hasMacroTileCoordinates(JPipelineMatch match) {
+  mlir::Value i = match.outer.getInductionVar();
+  mlir::Value j = match.inner.getInductionVar();
+  return hasSliceGeometry(match.aSlice, i, int64_t{0},
+                          match.aSlice.getResultType().getShape()) &&
+         hasSliceGeometry(match.bSlice, int64_t{0}, j,
+                          match.bSlice.getResultType().getShape()) &&
+         hasSliceGeometry(match.cSlice, i, j,
+                          match.cSlice.getResultType().getShape()) &&
+         hasSliceGeometry(match.insert, i, j,
+                          match.insert.getSourceType().getShape());
+}
+
+bool hasSupportedLoopBounds(JPipelineMatch match) {
+  auto outerLb = mlir::getConstantIntValue(match.outer.getLowerBound());
+  auto outerUb = mlir::getConstantIntValue(match.outer.getUpperBound());
+  auto outerStep = mlir::getConstantIntValue(match.outer.getStep());
+  auto innerLb = mlir::getConstantIntValue(match.inner.getLowerBound());
+  auto innerUb = mlir::getConstantIntValue(match.inner.getUpperBound());
+  auto innerStep = mlir::getConstantIntValue(match.inner.getStep());
+  const int64_t m = match.cSlice.getSourceType().getDimSize(0);
+  const int64_t n = match.cSlice.getSourceType().getDimSize(1);
+  const int64_t tm = match.cSlice.getResultType().getDimSize(0);
+  const int64_t tn = match.cSlice.getResultType().getDimSize(1);
+
+  return outerLb == 0 && outerUb == m && outerStep == tm && innerLb == 0 &&
+         innerUb == n && innerStep == tn && tm > 0 && tn > 0 && m % tm == 0 &&
+         n == 4 * tn;
+}
+
+bool hasGemmShapes(JPipelineMatch match) {
+  auto aType = getStaticMatrix(match.aSlice.getSource());
+  auto bType = getStaticMatrix(match.bSlice.getSource());
+  auto cType = getStaticMatrix(match.cSlice.getSource());
+  auto aTile = getStaticMatrix(match.aSlice.getResult());
+  auto bTile = getStaticMatrix(match.bSlice.getResult());
+  auto cTile = getStaticMatrix(match.cSlice.getResult());
   if (!aType || !bType || !cType || !aTile || !bTile || !cTile)
-    return mlir::failure();
+    return false;
 
   const int64_t m = cType.getDimSize(0);
   const int64_t n = cType.getDimSize(1);
   const int64_t k = aType.getDimSize(1);
   const int64_t tm = cTile.getDimSize(0);
   const int64_t tn = cTile.getDimSize(1);
-  if (aType.getShape() != llvm::ArrayRef<int64_t>{m, k} ||
-      bType.getShape() != llvm::ArrayRef<int64_t>{k, n} ||
-      aTile.getShape() != llvm::ArrayRef<int64_t>{tm, k} ||
-      bTile.getShape() != llvm::ArrayRef<int64_t>{k, tn} ||
-      insert.getSourceType() != mlir::Type(cTile) ||
-      insert.getResultType() != mlir::Type(cType))
+  return aType.getShape() == llvm::ArrayRef<int64_t>{m, k} &&
+         bType.getShape() == llvm::ArrayRef<int64_t>{k, n} &&
+         aTile.getShape() == llvm::ArrayRef<int64_t>{tm, k} &&
+         bTile.getShape() == llvm::ArrayRef<int64_t>{k, tn} &&
+         match.insert.getSourceType() == mlir::Type(cTile) &&
+         match.insert.getResultType() == mlir::Type(cType);
+}
+
+bool yieldsLoopCarriedC(JPipelineMatch match) {
+  auto innerYield = llvm::dyn_cast<mlir::scf::YieldOp>(
+      match.inner.getBody()->getTerminator());
+  auto outerYield = llvm::dyn_cast<mlir::scf::YieldOp>(
+      match.outer.getBody()->getTerminator());
+  return innerYield && outerYield && innerYield.getNumOperands() == 1 &&
+         innerYield.getOperand(0) == match.insert.getResult() &&
+         outerYield.getNumOperands() == 1 &&
+         outerYield.getOperand(0) == match.inner.getResult(0);
+}
+
+/// Accept the same form as MacroTilingPass for the initial four-column
+/// pipeline exercise. PDL itself does not model loop regions or block args.
+mlir::LogicalResult
+matchMacroTiledJMatmul(mlir::linalg::MatmulOp matmul,
+                       mlir::tensor::InsertSliceOp insert,
+                       llvm::SmallVectorImpl<JPipelineMatch> &matches) {
+  JPipelineMatch match = getJPipelineMatch(matmul, insert);
+  if (!match.outer || !hasCanonicalLoopStructure(match) ||
+      !hasMacroTileCoordinates(match) || !hasGemmShapes(match) ||
+      !hasSupportedLoopBounds(match) || !yieldsLoopCarriedC(match))
     return mlir::failure();
 
-  auto outerLb = mlir::getConstantIntValue(outer.getLowerBound());
-  auto outerUb = mlir::getConstantIntValue(outer.getUpperBound());
-  auto outerStep = mlir::getConstantIntValue(outer.getStep());
-  auto innerLb = mlir::getConstantIntValue(inner.getLowerBound());
-  auto innerUb = mlir::getConstantIntValue(inner.getUpperBound());
-  auto innerStep = mlir::getConstantIntValue(inner.getStep());
-  if (outerLb != 0 || outerUb != m || outerStep != tm || innerLb != 0 ||
-      innerUb != n || innerStep != tn || tm <= 0 || tn <= 0 || m % tm != 0 ||
-      n != 4 * tn)
-    return mlir::failure();
-
-  auto innerYield =
-      llvm::dyn_cast<mlir::scf::YieldOp>(inner.getBody()->getTerminator());
-  auto outerYield =
-      llvm::dyn_cast<mlir::scf::YieldOp>(outer.getBody()->getTerminator());
-  if (!innerYield || !outerYield || innerYield.getNumOperands() != 1 ||
-      innerYield.getOperand(0) != insert.getResult() ||
-      outerYield.getNumOperands() != 1 ||
-      outerYield.getOperand(0) != inner.getResult(0))
-    return mlir::failure();
-
-  candidates.push_back(inner);
+  matches.push_back(match);
   return mlir::success();
 }
 
@@ -211,7 +246,7 @@ public:
               args[1].cast<mlir::Operation *>());
           if (!matmul || !insert)
             return mlir::failure();
-          return isMacroTiledJMatmul(rewriter, matmul, insert, candidates);
+          return matchMacroTiledJMatmul(matmul, insert, matches);
         });
     pdlPatterns.registerRewriteFunction(
         "keep_matched_ir",
@@ -223,20 +258,21 @@ public:
   }
 
   void runOnOperation() override {
-    candidates.clear();
+    matches.clear();
     // Do not fold or canonicalize the structure being recognized.
     mlir::GreedyRewriteConfig config;
     config.enableFolding(false).enableConstantCSE(false);
     config.setRegionSimplificationLevel(
         mlir::GreedySimplifyRegionLevel::Disabled);
     (void)mlir::applyPatternsGreedily(getOperation(), patterns, config);
-    for (mlir::scf::ForOp candidate : candidates)
-      candidate->setAttr(kCandidateAttr, mlir::UnitAttr::get(&getContext()));
+    for (const JPipelineMatch &match : matches)
+      match.inner->setAttr(kCandidateAttr,
+                           mlir::UnitAttr::get(&getContext()));
   }
 
 private:
   mlir::FrozenRewritePatternSet patterns;
-  llvm::SmallVector<mlir::scf::ForOp> candidates;
+  llvm::SmallVector<JPipelineMatch> matches;
 };
 
 } // namespace
