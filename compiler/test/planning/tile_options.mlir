@@ -20,7 +20,6 @@ module {
 // CHECK-LABEL: func.func @matmul
 // CHECK: %[[C0:c[0-9]+]] = arith.constant 0 : index
 // CHECK: %[[M:c[0-9]+(_[0-9]+)?]] = arith.constant 512 : index
-// CHECK: %[[K:c[0-9]+(_[0-9]+)?]] = arith.constant 512 : index
 // CHECK: %[[N:c[0-9]+(_[0-9]+)?]] = arith.constant 512 : index
 // CHECK: %[[TM:c[0-9]+(_[0-9]+)?]] = arith.constant 256 : index
 // CHECK: %[[TN:c[0-9]+(_[0-9]+)?]] = arith.constant 64 : index

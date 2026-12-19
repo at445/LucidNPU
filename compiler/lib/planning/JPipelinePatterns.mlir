@@ -25,8 +25,8 @@ pdl.pattern @macro_tiled_j_matmul : benefit(1) {
   pdl.apply_native_constraint "is_macro_tiled_j_matmul"(
       %matmul, %insert : !pdl.operation, !pdl.operation)
 
-  // Matching collects candidates; the pass annotates them afterwards. This
-  // first exercise deliberately leaves the computation unchanged.
+  // Capture the validated data flow in JPipelineMatchAnalysis. The combined
+  // j-pipeline pass consumes these handles in the subsequent transform.
   pdl.rewrite %insert {
     pdl.apply_native_rewrite "keep_matched_ir"(%insert : !pdl.operation)
   }

@@ -1,4 +1,5 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "DCE.h"
 #include "planning/Passes.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -62,6 +63,9 @@ private:
 
     for (mlir::linalg::MatmulOp op : roots)
       tileMatmul(op);
+
+    mlir::IRRewriter rewriter(&getContext());
+    lucid::planning::runDCE(rewriter, getOperation().getRegion());
   }
 
   void tileMatmul(mlir::linalg::MatmulOp op) {
@@ -177,5 +181,5 @@ lucid::planning::createMacroTilingPass(int64_t tileM, int64_t tileN) {
 
 void lucid::planning::registerPlanningPasses() {
   mlir::PassRegistration<MacroTilingPass>();
-  registerMatchJPipelinePass();
+  registerJPipelinePass();
 }

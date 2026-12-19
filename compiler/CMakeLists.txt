@@ -19,6 +19,7 @@ set(${TARGET_NAME}_LIBS
     MLIRParser
     MLIRPass
     MLIRSupport
+    MLIRTransforms
 )
 
 add_llvm_executable(${TARGET_NAME}

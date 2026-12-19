@@ -3,12 +3,8 @@
 // Stage 1 computes the full-K A(i) x B(j+128) macro-tile.
 // Stage 2 inserts the previously computed C(i,j) tile into the loop-carried C tensor.
 // A is extracted once per macro-row. Only B has two logical buffers.
-// RUN: lucid-opt %s --lucid-match-j-pipeline | FileCheck %s --check-prefix=MATCH
-// MATCH: scf.for {{.*}} to {{.*}} step {{.*}} iter_args({{.*}}) -> (tensor<512x512xi32>) {
-// MATCH: linalg.matmul
-// MATCH: tensor.insert_slice
-// MATCH: } {lucid.pipeline_candidate}
-// The CHECK directives below are the next exercise: construct the pipeline.
+// RUN: lucid-opt %s --lucid-j-pipeline | FileCheck %s
+// The CHECK directives below verify the constructed pipeline.
 module {
   func.func @matmul(
       %A: tensor<512x512xi8>,
@@ -51,8 +47,6 @@ module {
 // CHECK-LABEL: func.func @matmul
 // CHECK-DAG: %[[C0:.*]] = arith.constant 0 : index
 // CHECK-DAG: %[[STEP:.*]] = arith.constant 128 : index
-// CHECK-DAG: %[[MID:.*]] = arith.constant 256 : index
-// CHECK-DAG: %[[LAST:.*]] = arith.constant 384 : index
 // CHECK-DAG: %[[BOUND:.*]] = arith.constant 512 : index
 
 // Two logical B slots. A needs no double buffer in this version.
@@ -63,6 +57,9 @@ module {
 // CHECK: %[[OUTER:.*]] = scf.for %[[I:.*]] = %[[C0]] to %[[BOUND]] step %[[STEP]]
 // CHECK-SAME: iter_args(%[[C_OUTER:.*]] =
 // CHECK: %[[A_TILE:.*]] = tensor.extract_slice %arg0[%[[I]], %[[C0]]] [128, 512] [1, 1]
+// CHECK: %[[MID:.*]] = arith.constant 256 : index
+// CHECK: %[[LAST:.*]] = arith.constant 384 : index
+// CHECK: %[[STEADY_BOUND:.*]] = arith.constant 256 : index
 
 // Prologue: prepare B(0) and B(128), then compute C(0).
 // CHECK: %[[B_SRC0:.*]] = tensor.extract_slice %arg1[%[[C0]], %[[C0]]] [512, 128] [1, 1]
@@ -76,7 +73,7 @@ module {
 // CHECK-SAME: outs(%[[C_INIT0]] : tensor<128x128xi32>)
 
 // Steady state also carries the C tile produced by the preceding iteration.
-// CHECK: %[[STEADY:.*]]:4 = scf.for %[[J:.*]] = %[[C0]] to %[[MID]] step %[[STEP]]
+// CHECK: %[[STEADY:.*]]:4 = scf.for %[[J:.*]] = %[[C0]] to %[[STEADY_BOUND]] step %[[STEP]]
 // CHECK-SAME: iter_args(%[[B_CUR:.*]] = %[[B1]], %[[B_NEXT:.*]] = %[[B0]], %[[TILE_PREV:.*]] = %[[TILE0]], %[[C_INNER:.*]] = %[[C_OUTER]])
 
 // Stage 0: prepare B(j+256) in the slot released by the preceding compute.
@@ -100,7 +97,7 @@ module {
 // CHECK: %[[C_LAST_INIT:.*]] = tensor.extract_slice %[[STEADY]]#3[%[[I]], %[[LAST]]] [128, 128] [1, 1]
 // CHECK: %[[LAST_TILE:.*]] = linalg.matmul ins(%[[A_TILE]], %[[STEADY]]#0
 // CHECK-SAME: outs(%[[C_LAST_INIT]] : tensor<128x128xi32>)
-// CHECK: %[[C_PENDING:.*]] = tensor.insert_slice %[[STEADY]]#2 into %[[STEADY]]#3[%[[I]], %[[MID]]] [128, 128] [1, 1]
+// CHECK: %[[C_PENDING:.*]] = tensor.insert_slice %[[STEADY]]#2 into %[[STEADY]]#3[%[[I]], %[[STEADY_BOUND]]] [128, 128] [1, 1]
 // CHECK: %[[C_ROW:.*]] = tensor.insert_slice %[[LAST_TILE]] into %[[C_PENDING]][%[[I]], %[[LAST]]] [128, 128] [1, 1]
 // CHECK-NOT: linalg.copy
 // CHECK: scf.yield %[[C_ROW]] : tensor<512x512xi32>

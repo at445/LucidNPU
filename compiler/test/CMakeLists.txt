@@ -20,6 +20,8 @@ if(FILECHECK_EXECUTABLE)
     string(REPLACE "%s" "${test_file}" run_command "${run_command}")
     string(REPLACE "lucid-opt" "$<TARGET_FILE:lucid-opt>"
       run_command "${run_command}")
+    string(REPLACE "FileCheck" "${FILECHECK_EXECUTABLE}"
+      run_command "${run_command}")
 
     file(RELATIVE_PATH test_rel ${CMAKE_CURRENT_SOURCE_DIR} ${test_file})
     string(REPLACE "/" "_" test_id ${test_rel})

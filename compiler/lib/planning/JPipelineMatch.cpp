@@ -1,5 +1,6 @@
 #include "planning/Passes.h"
 
+#include "JPipelineMatch.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
 #include "mlir/Dialect/PDL/IR/PDL.h"
 #include "mlir/Dialect/PDLInterp/IR/PDLInterp.h"
@@ -10,6 +11,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/Parser/Parser.h"
 #include "mlir/Pass/Pass.h"
+#include "mlir/Pass/PassManager.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/STLExtras.h"
 
@@ -17,19 +19,7 @@ namespace {
 
 #include "JPipelinePatterns.inc"
 
-constexpr llvm::StringLiteral kCandidateAttr = "lucid.pipeline_candidate";
-
-/// Typed handles captured while the complete macro-tiled data flow is matched.
-/// These are non-owning IR handles and must be consumed before mutating the IR.
-struct JPipelineMatch {
-  mlir::scf::ForOp outer;
-  mlir::scf::ForOp inner;
-  mlir::tensor::ExtractSliceOp aSlice;
-  mlir::tensor::ExtractSliceOp bSlice;
-  mlir::tensor::ExtractSliceOp cSlice;
-  mlir::linalg::MatmulOp matmul;
-  mlir::tensor::InsertSliceOp insert;
-};
+using lucid::planning::JPipelineMatch;
 
 bool isValueOffset(mlir::OpFoldResult actual, mlir::Value expected) {
   auto value = actual.dyn_cast<mlir::Value>();
@@ -146,7 +136,7 @@ bool hasSupportedLoopBounds(JPipelineMatch match) {
 
   return outerLb == 0 && outerUb == m && outerStep == tm && innerLb == 0 &&
          innerUb == n && innerStep == tn && tm > 0 && tn > 0 && m % tm == 0 &&
-         n == 4 * tn;
+         n >= 4 * tn;
 }
 
 bool hasGemmShapes(JPipelineMatch match) {
@@ -183,8 +173,9 @@ bool yieldsLoopCarriedC(JPipelineMatch match) {
          outerYield.getOperand(0) == match.inner.getResult(0);
 }
 
-/// Accept the same form as MacroTilingPass for the initial four-column
-/// pipeline exercise. PDL itself does not model loop regions or block args.
+/// Accept MacroTilingPass output with at least four N-axis tiles. The steady
+/// loop covers 0 .. N-2*TN, and the prologue/epilogue drain its two-tile skew.
+/// PDL itself does not model loop regions or block args.
 mlir::LogicalResult
 matchMacroTiledJMatmul(mlir::linalg::MatmulOp matmul,
                        mlir::tensor::InsertSliceOp insert,
@@ -199,29 +190,9 @@ matchMacroTiledJMatmul(mlir::linalg::MatmulOp matmul,
   return mlir::success();
 }
 
-class MatchJPipelinePass
-    : public mlir::PassWrapper<MatchJPipelinePass,
-                               mlir::OperationPass<mlir::ModuleOp>> {
+class JPipelineMatcher {
 public:
-  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(MatchJPipelinePass)
-
-  MatchJPipelinePass() = default;
-  MatchJPipelinePass(const MatchJPipelinePass &other) : patterns(other.patterns) {}
-
-  mlir::StringRef getArgument() const override {
-    return "lucid-match-j-pipeline";
-  }
-
-  mlir::StringRef getDescription() const override {
-    return "Match macro-tiled GEMMs suitable for the j-axis pipeline";
-  }
-
-  void getDependentDialects(mlir::DialectRegistry &registry) const override {
-    registry.insert<mlir::pdl::PDLDialect,
-                    mlir::pdl_interp::PDLInterpDialect>();
-  }
-
-  mlir::LogicalResult initialize(mlir::MLIRContext *context) override {
+  mlir::LogicalResult initialize(mlir::MLIRContext *context) {
     if (patterns.getPDLByteCode())
       return mlir::success();
 
@@ -257,18 +228,20 @@ public:
     return mlir::success();
   }
 
-  void runOnOperation() override {
+  void collectMatches(mlir::ModuleOp module) {
     matches.clear();
+    if (mlir::failed(initialize(module.getContext())))
+      return;
+
     // Do not fold or canonicalize the structure being recognized.
     mlir::GreedyRewriteConfig config;
     config.enableFolding(false).enableConstantCSE(false);
     config.setRegionSimplificationLevel(
         mlir::GreedySimplifyRegionLevel::Disabled);
-    (void)mlir::applyPatternsGreedily(getOperation(), patterns, config);
-    for (const JPipelineMatch &match : matches)
-      match.inner->setAttr(kCandidateAttr,
-                           mlir::UnitAttr::get(&getContext()));
+    (void)mlir::applyPatternsGreedily(module, patterns, config);
   }
+
+  llvm::ArrayRef<JPipelineMatch> getMatches() const { return matches; }
 
 private:
   mlir::FrozenRewritePatternSet patterns;
@@ -277,10 +250,13 @@ private:
 
 } // namespace
 
-std::unique_ptr<mlir::Pass> lucid::planning::createMatchJPipelinePass() {
-  return std::make_unique<MatchJPipelinePass>();
-}
+lucid::planning::JPipelineMatchAnalysis::JPipelineMatchAnalysis(
+    mlir::Operation *operation) {
+  auto module = llvm::dyn_cast<mlir::ModuleOp>(operation);
+  if (!module)
+    return;
 
-void lucid::planning::registerMatchJPipelinePass() {
-  mlir::PassRegistration<MatchJPipelinePass>();
+  JPipelineMatcher matcher;
+  matcher.collectMatches(module);
+  setMatches(matcher.getMatches());
 }

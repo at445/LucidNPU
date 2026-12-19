@@ -7,6 +7,7 @@ set_source_files_properties(JPipelineMatch.cpp PROPERTIES
   OBJECT_DEPENDS ${J_PIPELINE_PDL})
 
 add_mlir_library(MLIRLucidPlanning
+  JPipeline.cpp
   JPipelineMatch.cpp
   MacroTiling.cpp
 

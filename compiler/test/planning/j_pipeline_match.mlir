@@ -1,5 +1,5 @@
-// PDL must match the data flow, then reject non-canonical loop coordinates.
-// RUN: lucid-opt %s --lucid-match-j-pipeline | FileCheck %s
+// PDL matches the data flow and rejects non-canonical loop coordinates.
+// RUN: lucid-opt %s --lucid-j-pipeline | FileCheck %s
 module {
   // This also checks that matching is not hard-coded to 512x512 tensors.
   func.func @generic_static_matmul(
@@ -61,7 +61,11 @@ module {
 }
 
 // CHECK-LABEL: func.func @generic_static_matmul
-// CHECK: linalg.matmul
-// CHECK: } {lucid.pipeline_candidate}
+// CHECK: linalg.copy
+// CHECK: %[[STEADY:.*]]:4 = scf.for
+// CHECK-SAME: to %{{c32[^ ]*}} step %c16
 // CHECK-LABEL: func.func @wrong_b_offset
-// CHECK-NOT: lucid.pipeline_candidate
+// CHECK-NOT: linalg.copy
+// CHECK: scf.for
+// CHECK: linalg.matmul
+// CHECK: tensor.insert_slice

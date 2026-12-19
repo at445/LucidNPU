@@ -13,11 +13,11 @@ std::unique_ptr<mlir::Pass> createMacroTilingPass();
 /// Creates the pass with explicit tile sizes along M and N.
 std::unique_ptr<mlir::Pass> createMacroTilingPass(int64_t tileM, int64_t tileN);
 
-/// Marks inner macro-tiled matmul loops that match the j-pipeline pattern.
-std::unique_ptr<mlir::Pass> createMatchJPipelinePass();
+/// Creates the combined match-and-pipeline pass.
+std::unique_ptr<mlir::Pass> createJPipelinePass();
 
-/// Registers the PDL-based j-pipeline matcher.
-void registerMatchJPipelinePass();
+/// Registers the combined j-pipeline pass.
+void registerJPipelinePass();
 
 /// Registers the planning passes with mlir-opt-style command-line tools.
 void registerPlanningPasses();
