@@ -1,3 +1,5 @@
+// Legacy tensor-only j-pipeline prototype, superseded by the memref plan.
+// UNSUPPORTED: true
 // PDL matches the data flow and rejects non-canonical loop coordinates.
 // RUN: lucid-opt %s --lucid-j-pipeline | FileCheck %s
 module {

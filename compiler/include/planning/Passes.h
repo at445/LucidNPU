@@ -7,10 +7,10 @@
 
 namespace lucid::planning {
 
-/// Creates the target-independent macro-tiling pass with 128 x 128 tiles.
+/// Creates macro-tiling followed by one-shot module bufferization.
 std::unique_ptr<mlir::Pass> createMacroTilingPass();
 
-/// Creates the pass with explicit tile sizes along M and N.
+/// Creates the bufferizing pass with explicit tile sizes along M and N.
 std::unique_ptr<mlir::Pass> createMacroTilingPass(int64_t tileM, int64_t tileN);
 
 /// Creates the combined match-and-pipeline pass.

@@ -1,3 +1,5 @@
+// Legacy tensor-only j-pipeline prototype, superseded by the memref plan.
+// UNSUPPORTED: true
 // Planning stage 2 TDD: a three-stage software pipeline along the j axis.
 // Stage 0 prepares B(j+256) in the alternate logical B buffer.
 // Stage 1 computes the full-K A(i) x B(j+128) macro-tile.

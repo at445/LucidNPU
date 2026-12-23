@@ -13,8 +13,14 @@ add_mlir_library(MLIRLucidPlanning
 
   LINK_LIBS PUBLIC
   MLIRArithDialect
+  MLIRArithTransforms
+  MLIRBufferizationDialect
+  MLIRBufferizationTransforms
+  MLIRFuncDialect
   MLIRIR
   MLIRLinalgDialect
+  MLIRLinalgTransforms
+  MLIRMemRefDialect
   MLIRParser
   MLIRPass
   MLIRPDLDialect
@@ -22,7 +28,9 @@ add_mlir_library(MLIRLucidPlanning
   MLIRPDLToPDLInterp
   MLIRRewrite
   MLIRSCFDialect
+  MLIRSCFTransforms
   MLIRTensorDialect
+  MLIRTensorTransforms
   MLIRTransformUtils
 )
 

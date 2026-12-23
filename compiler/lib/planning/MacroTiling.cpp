@@ -3,9 +3,19 @@
 #include "planning/Passes.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/Arith/Transforms/BufferizableOpInterfaceImpl.h"
+#include "mlir/Dialect/Bufferization/IR/Bufferization.h"
+#include "mlir/Dialect/Bufferization/Transforms/Bufferize.h"
+#include "mlir/Dialect/Bufferization/Transforms/FuncBufferizableOpInterfaceImpl.h"
+#include "mlir/Dialect/Bufferization/Transforms/OneShotAnalysis.h"
+#include "mlir/Dialect/Bufferization/Transforms/OneShotModuleBufferize.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
+#include "mlir/Dialect/Linalg/Transforms/BufferizableOpInterfaceImpl.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
+#include "mlir/Dialect/SCF/Transforms/BufferizableOpInterfaceImpl.h"
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
+#include "mlir/Dialect/Tensor/Transforms/BufferizableOpInterfaceImpl.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
@@ -15,10 +25,11 @@
 
 namespace {
 
-/// Splits a supported whole GEMM into target-independent macro-tiles.
+/// Splits a supported whole GEMM into target-independent macro-tiles, then
+/// crosses the tensor/memref boundary with one-shot module bufferization.
 ///
 /// This pass deliberately does not perform software pipelining, micro-tiling,
-/// bufferization, memory-space assignment, or Perf lowering.
+/// memory-space promotion, or Perf lowering.
 class MacroTilingPass
     : public mlir::PassWrapper<MacroTilingPass,
                                mlir::OperationPass<mlir::ModuleOp>> {
@@ -45,11 +56,13 @@ public:
   }
 
   llvm::StringRef getDescription() const override {
-    return "Tile a static Linalg GEMM into target-independent macro-tiles";
+    return "Tile a static Linalg GEMM and bufferize the tiled module";
   }
 
   void getDependentDialects(mlir::DialectRegistry &registry) const override {
-    registry.insert<mlir::arith::ArithDialect, mlir::linalg::LinalgDialect,
+    registry.insert<mlir::arith::ArithDialect,
+                    mlir::bufferization::BufferizationDialect,
+                    mlir::linalg::LinalgDialect, mlir::memref::MemRefDialect,
                     mlir::scf::SCFDialect, mlir::tensor::TensorDialect>();
   }
 
@@ -63,6 +76,26 @@ private:
 
     for (mlir::linalg::MatmulOp op : roots)
       tileMatmul(op);
+
+    // Bufferization is the tensor/memref boundary, not memory promotion.
+    // Use identity layouts for a stable function-boundary ABI. One-Shot
+    // Analysis still decides which writes may reuse their input buffers.
+    mlir::bufferization::OneShotBufferizationOptions options;
+    options.bufferizeFunctionBoundaries = true;
+    options.setFunctionBoundaryTypeConversion(
+        mlir::bufferization::LayoutMapOption::IdentityLayoutMap);
+    options.unknownTypeConverterFn =
+        [](mlir::TensorType type, mlir::Attribute memorySpace,
+           const mlir::bufferization::BufferizationOptions &) {
+          return mlir::bufferization::getMemRefTypeWithStaticIdentityLayout(
+              type, memorySpace);
+        };
+    mlir::bufferization::BufferizationState state;
+    if (mlir::failed(mlir::bufferization::runOneShotModuleBufferize(
+            getOperation(), options, state))) {
+      signalPassFailure();
+      return;
+    }
 
     mlir::IRRewriter rewriter(&getContext());
     lucid::planning::runDCE(rewriter, getOperation().getRegion());
