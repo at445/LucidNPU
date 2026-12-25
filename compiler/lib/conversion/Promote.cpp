@@ -189,6 +189,8 @@ private:
 
   void createZeroInit(mlir::linalg::MatmulOp matmul, mlir::Value local) {
     auto type = llvm::cast<mlir::MemRefType>(local.getType());
+    matmul->setAttr("lucid.seed",
+                    mlir::StringAttr::get(matmul->getContext(), "zero"));
     mlir::IRRewriter rewriter(matmul);
     auto zero = mlir::arith::ConstantOp::create(
         rewriter, matmul.getLoc(), rewriter.getZeroAttr(type.getElementType()));
@@ -232,6 +234,8 @@ private:
 
   void emitCInit(mlir::linalg::MatmulOp matmul, mlir::Value original,
                  mlir::Value local) {
+    matmul->setAttr("lucid.seed",
+                    mlir::StringAttr::get(matmul->getContext(), "loaded"));
     mlir::IRRewriter rewriter(matmul);
     mlir::linalg::CopyOp::create(rewriter, matmul.getLoc(),
                                  mlir::ValueRange{original},
@@ -252,11 +256,14 @@ private:
     const bool createdLocal = local != original;
 
     // 2. Reuse an existing local initialization, or provide a zero/loaded seed.
-    if (!findInitializer(matmul, local, dominance)) {
-      if (isZeroFilled(original, matmul, dominance))
-        createZeroInit(matmul, local);
-      else
-        emitCInit(matmul, original, local);
+    if (auto *initializer = findInitializer(matmul, local, dominance)) {
+      llvm::StringRef seed = llvm::isa<mlir::linalg::FillOp>(initializer) ? "zero" : "loaded";
+      matmul->setAttr("lucid.seed",
+                      mlir::StringAttr::get(matmul->getContext(), seed));
+    } else if (isZeroFilled(original, matmul, dominance)) {
+      createZeroInit(matmul, local);
+    } else {
+      emitCInit(matmul, original, local);
     }
     matmul.getDpsInitOperand(0)->set(local);
 
