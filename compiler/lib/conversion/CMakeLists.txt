@@ -1,5 +1,6 @@
 add_mlir_library(MLIRLucidConversion
   Promote.cpp
+  HoistAllocations.cpp
 
   LINK_LIBS PUBLIC
   MLIRArithDialect

@@ -177,7 +177,7 @@ class JPipelinePass
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(JPipelinePass)
 
-  mlir::StringRef getArgument() const override { return "lucid-j-pipeline"; }
+  mlir::StringRef getArgument() const override { return "j-pipeline"; }
 
   mlir::StringRef getDescription() const override {
     return "Match macro-tiled GEMMs and construct a three-stage j-pipeline";

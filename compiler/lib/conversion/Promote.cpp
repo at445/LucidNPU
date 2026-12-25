@@ -146,7 +146,7 @@ class PromotePass
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(PromotePass)
 
-  mlir::StringRef getArgument() const override { return "lucid-promote"; }
+  mlir::StringRef getArgument() const override { return "promote"; }
 
   mlir::StringRef getDescription() const override {
     return "Promote tiled Linalg matmul operands to independent local tiles";

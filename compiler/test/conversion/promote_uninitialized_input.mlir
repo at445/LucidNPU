@@ -1,5 +1,5 @@
 // An allocated but uninitialized A/B buffer is invalid input to promote.
-// RUN: lucid-opt %s --lucid-promote --verify-diagnostics
+// RUN: lucid-opt %s --promote --verify-diagnostics
 
 func.func @uninitialized_a(
     %B: memref<32x8xi8>, %C: memref<16x8xi32>) {

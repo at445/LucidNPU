@@ -1,5 +1,5 @@
 // A full zero-filled C seed becomes a local zero fill, not a C copy-in.
-// RUN: lucid-opt %s --lucid-macro-tiling='tile-m=16 tile-n=16' --lucid-promote | FileCheck %s
+// RUN: lucid-opt %s --macro-tiling='tile-m=16 tile-n=16' --promote | FileCheck %s
 
 module {
   func.func @matmul(
@@ -24,7 +24,8 @@ module {
 // CHECK: %[[B:.*]] = memref.alloc() : memref<32x16xi8>
 // CHECK: %[[C:.*]] = memref.alloc() : memref<16x16xi32>
 // CHECK: linalg.fill ins(%{{.*}}) outs(%[[C]] : memref<16x16xi32>)
-// CHECK: linalg.matmul ins(%[[A]], %[[B]] : memref<16x32xi8>, memref<32x16xi8>)
+// CHECK: linalg.matmul {lucid.seed = "zero"}
+// CHECK-SAME: ins(%[[A]], %[[B]] : memref<16x32xi8>, memref<32x16xi8>)
 // CHECK-SAME: outs(%[[C]] : memref<16x16xi32>)
 // CHECK-DAG: memref.dealloc %[[A]] : memref<16x32xi8>
 // CHECK-DAG: memref.dealloc %[[B]] : memref<32x16xi8>

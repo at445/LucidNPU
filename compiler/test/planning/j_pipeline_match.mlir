@@ -1,7 +1,7 @@
 // Legacy tensor-only j-pipeline prototype, superseded by the memref plan.
 // UNSUPPORTED: true
 // PDL matches the data flow and rejects non-canonical loop coordinates.
-// RUN: lucid-opt %s --lucid-j-pipeline | FileCheck %s
+// RUN: lucid-opt %s --j-pipeline | FileCheck %s
 module {
   // This also checks that matching is not hard-coded to 512x512 tensors.
   func.func @generic_static_matmul(

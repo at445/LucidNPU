@@ -1,5 +1,5 @@
 // Reuse dominating local A/B/C initializers, including an outer-loop A tile.
-// RUN: lucid-opt %s --lucid-promote --lucid-promote | FileCheck %s
+// RUN: lucid-opt %s --promote --promote | FileCheck %s
 
 func.func @reuse_local_tiles(
     %A: memref<32x32xi8>, %B: memref<32x64xi8>, %C: memref<32x64xi32>) {

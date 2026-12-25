@@ -5,7 +5,7 @@
 // Stage 1 computes the full-K A(i) x B(j+128) macro-tile.
 // Stage 2 inserts the previously computed C(i,j) tile into the loop-carried C tensor.
 // A is extracted once per macro-row. Only B has two logical buffers.
-// RUN: lucid-opt %s --lucid-j-pipeline | FileCheck %s
+// RUN: lucid-opt %s --j-pipeline | FileCheck %s
 // The CHECK directives below verify the constructed pipeline.
 module {
   func.func @matmul(

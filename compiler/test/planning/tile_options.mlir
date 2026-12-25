@@ -1,5 +1,5 @@
 // Planning stage 1 with non-default tile sizes along M and N.
-// RUN: lucid-opt %s --lucid-macro-tiling="tile-m=256 tile-n=64" | FileCheck %s
+// RUN: lucid-opt %s --macro-tiling="tile-m=256 tile-n=64" | FileCheck %s
 module {
   func.func @matmul(
       %A: tensor<512x512xi8>,

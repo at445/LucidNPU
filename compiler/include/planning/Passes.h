@@ -19,6 +19,12 @@ std::unique_ptr<mlir::Pass> createPromotePass();
 /// Registers the local-tile promotion pass.
 void registerPromotePass();
 
+/// Hoists reusable local tile allocations and their deallocations.
+std::unique_ptr<mlir::Pass> createHoistAllocationsPass();
+
+/// Registers the local allocation placement pass.
+void registerHoistAllocationsPass();
+
 /// Creates the combined match-and-pipeline pass.
 std::unique_ptr<mlir::Pass> createJPipelinePass();
 

@@ -1,5 +1,5 @@
 // Promote external tiles to independent local buffers and preserve C writeback.
-// RUN: lucid-opt %s --lucid-promote | FileCheck %s
+// RUN: lucid-opt %s --promote | FileCheck %s
 
 // CHECK-LABEL: func.func @loaded_seed(
 func.func @loaded_seed(
@@ -25,7 +25,8 @@ func.func @loaded_seed(
 // CHECK-NEXT: linalg.copy ins(%{{.*}}) outs(%[[B]] : memref<32x8xi8>)
 // CHECK: %[[C:.*]] = memref.alloc() : memref<16x8xi32>
 // CHECK-NEXT: linalg.copy ins(%{{.*}}) outs(%[[C]] : memref<16x8xi32>)
-// CHECK: linalg.matmul ins(%[[A]], %[[B]] : memref<16x32xi8>, memref<32x8xi8>)
+// CHECK: linalg.matmul {lucid.seed = "loaded"}
+// CHECK-SAME: ins(%[[A]], %[[B]] : memref<16x32xi8>, memref<32x8xi8>)
 // CHECK-SAME: outs(%[[C]] : memref<16x8xi32>)
 // CHECK-DAG: memref.dealloc %[[A]] : memref<16x32xi8>
 // CHECK-DAG: memref.dealloc %[[B]] : memref<32x8xi8>

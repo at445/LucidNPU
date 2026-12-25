@@ -2,7 +2,7 @@
 // Macro-tiling targets 128 x 512 x 128 logical tiles, then one-shot
 // bufferization converts the whole module, including function boundaries.
 // No memory-space promotion, DMA, array-shape decision, or K split is done.
-// RUN: lucid-opt %s --lucid-macro-tiling | FileCheck %s
+// RUN: lucid-opt %s --macro-tiling | FileCheck %s
 module {
   func.func @matmul(
       %A: tensor<512x512xi8>,

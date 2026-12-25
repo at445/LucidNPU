@@ -52,7 +52,7 @@ public:
       llvm::cl::desc("Macro-tile size along the N dimension")};
 
   llvm::StringRef getArgument() const override {
-    return "lucid-macro-tiling";
+    return "macro-tiling";
   }
 
   llvm::StringRef getDescription() const override {
@@ -220,5 +220,6 @@ lucid::planning::createMacroTilingPass(int64_t tileM, int64_t tileN) {
 void lucid::planning::registerPlanningPasses() {
   mlir::PassRegistration<MacroTilingPass>();
   registerPromotePass();
+  registerHoistAllocationsPass();
   registerJPipelinePass();
 }

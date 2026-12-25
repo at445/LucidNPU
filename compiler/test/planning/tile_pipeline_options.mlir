@@ -1,8 +1,8 @@
 // Legacy tensor-only j-pipeline prototype, superseded by the memref plan.
 // UNSUPPORTED: true
 // A 16-tile N axis must use the generic N-2*TN steady-state bound.
-// The public --lucid-macro-tiling output is now memref.
-// RUN: lucid-opt %s --lucid-macro-tiling="tile-m=64 tile-n=32" --lucid-j-pipeline | FileCheck %s
+// The public --macro-tiling output is now memref.
+// RUN: lucid-opt %s --macro-tiling="tile-m=64 tile-n=32" --j-pipeline | FileCheck %s
 module {
   func.func @matmul(
       %A: tensor<512x512xi8>, %B: tensor<512x512xi8>,
