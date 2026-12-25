@@ -13,6 +13,12 @@ std::unique_ptr<mlir::Pass> createMacroTilingPass();
 /// Creates the bufferizing pass with explicit tile sizes along M and N.
 std::unique_ptr<mlir::Pass> createMacroTilingPass(int64_t tileM, int64_t tileN);
 
+/// Creates independent local A/B/C tiles for memref Linalg matmuls.
+std::unique_ptr<mlir::Pass> createPromotePass();
+
+/// Registers the local-tile promotion pass.
+void registerPromotePass();
+
 /// Creates the combined match-and-pipeline pass.
 std::unique_ptr<mlir::Pass> createJPipelinePass();
 

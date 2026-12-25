@@ -29,7 +29,7 @@ namespace {
 /// crosses the tensor/memref boundary with one-shot module bufferization.
 ///
 /// This pass deliberately does not perform software pipelining, micro-tiling,
-/// memory-space promotion, or Perf lowering.
+/// local-tile promotion, or Perf lowering.
 class MacroTilingPass
     : public mlir::PassWrapper<MacroTilingPass,
                                mlir::OperationPass<mlir::ModuleOp>> {
@@ -87,8 +87,13 @@ private:
     options.unknownTypeConverterFn =
         [](mlir::TensorType type, mlir::Attribute memorySpace,
            const mlir::bufferization::BufferizationOptions &) {
-          return mlir::bufferization::getMemRefTypeWithStaticIdentityLayout(
-              type, memorySpace);
+          // Temporary allocations own their storage and therefore use compact
+          // row-major layouts. Only function boundaries retain strided ABI
+          // layouts; an allocation with a strided result would require runtime
+          // shape operands that this static-tile pipeline does not have.
+          return mlir::MemRefType::get(
+              type.getShape(), type.getElementType(),
+              mlir::MemRefLayoutAttrInterface{}, memorySpace);
         };
     mlir::bufferization::BufferizationState state;
     if (mlir::failed(mlir::bufferization::runOneShotModuleBufferize(
@@ -214,5 +219,6 @@ lucid::planning::createMacroTilingPass(int64_t tileM, int64_t tileN) {
 
 void lucid::planning::registerPlanningPasses() {
   mlir::PassRegistration<MacroTilingPass>();
+  registerPromotePass();
   registerJPipelinePass();
 }

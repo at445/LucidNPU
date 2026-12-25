@@ -4,10 +4,12 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_subdirectory(include/perf/dialect)
 add_subdirectory(lib/perf/dialect)
 add_subdirectory(lib/planning)
+add_subdirectory(lib/conversion)
 
 set(${TARGET_NAME}_LIBS
     MLIRPerfDialect
     MLIRLucidPlanning
+    MLIRLucidConversion
     MLIRArithDialect
     MLIRFuncDialect
     MLIRLinalgDialect

@@ -35,10 +35,6 @@ if(FILECHECK_EXECUTABLE)
     set_tests_properties(CompilerMLIRSuite.${test_id} PROPERTIES
       LABELS "compiler;compiler-mlir"
       WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    if(test_contents MATCHES "(^|\n)// UNSUPPORTED:")
-      set_tests_properties(CompilerMLIRSuite.${test_id}
-        PROPERTIES SKIP_RETURN_CODE 77)
-    endif()
   endforeach()
 
   add_custom_target(check-compiler
