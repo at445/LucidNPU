@@ -2,6 +2,7 @@
 #include "analysis/LivenessPlan.h"
 #include "conversion/AllocationPlan.h"
 #include "conversion/CapacityPlan.h"
+#include "conversion/ExpandMicroMatmul.h"
 #include "conversion/LowerToPerf.h"
 #include "perf/dialect/PerfDialect.h"
 #include "planning/Passes.h"
@@ -35,6 +36,7 @@ int main(int argc, char **argv) {
   lucid::conversion::registerCapacityPlanPass();
   lucid::conversion::registerAllocationPlanPass();
   lucid::conversion::registerLowerToPerfPass();
+  lucid::conversion::registerExpandMicroMatmulPass();
 
   mlir::DialectRegistry registry;
   registry.insert<perf::PerfDialect, mlir::arith::ArithDialect,

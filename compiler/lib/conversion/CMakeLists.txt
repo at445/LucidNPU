@@ -5,6 +5,7 @@ add_mlir_library(MLIRLucidConversion
   CapacityPlan.cpp
   AllocationPlan.cpp
   LowerToPerf.cpp
+  ExpandMicroMatmul.cpp
   UnrollScfForPass.cpp
 
   DEPENDS

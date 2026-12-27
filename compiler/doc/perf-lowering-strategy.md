@@ -278,13 +278,13 @@ LivenessPlan 可辅助生成：
 
 ### 8.3 阵列对齐
 
-在已分配的宏观根 buffer 上生成微指令子视图，处理：
+由 `--expand-micro-matmul`（`ExpandMicroMatmul`）在已分配的宏观根 buffer 上生成微指令子视图，处理：
 
-- M/N/K 微指令拆分；
-- K-chain；
-- `fresh/continue`；
-- 最后一次 writeback；
-- 微指令级 token join。
+- M/N/K 微指令拆分：上限取自 target `array` 的 `mesh_rows * tile_rows`（M/K）和 `mesh_cols * tile_cols`（N）；`m/n/k` 不能被上限整除时直接报错，暂不处理非对齐尾部；
+- K-chain：每个输出 tile 第一片为 `fresh`（带 D 子块预加载或硬件零种子），中间片 `continue` 且无 writeback，最后一片 `continue` + `writeback=true`；
+- token 连接：K-chain 内沿 `iter_args` 串接，外层 M/N 循环只带一个前序 tile 完成 token 以保证 R6 阵列状态顺序，其余输入依赖（A/B/C 的 DMA token）直接挂在每个 `fresh` 片上。
+
+默认原位展开（不生成辅助函数）；传入 `keep-micro-func=true` 时将展开体放进私有 `func.func` 并在原位置生成 `func.call`，相同形状的宏 matmul 共享同一个辅助函数。
 
 不在此阶段重新计算总容量。
 
