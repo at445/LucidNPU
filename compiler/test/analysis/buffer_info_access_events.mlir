@@ -25,8 +25,8 @@ func.func @loaded_c_accesses(%A: memref<32x16xi8>, %B: memref<16x16xi8>,
 // CHECK: pos={{[0-9]+}} buf=2(role=C) kind=RW op=linalg.matmul
 // CHECK: pos={{[0-9]+}} buf=2(role=C) kind=R op=linalg.copy
 
-// Pre-existing local zero-filled C with explicit lucid.seed="zero": matmul
-// does not read prior C value, so its access on C is pure Write (W).
+// Pre-existing local zero-filled C: the linalg.fill is a pure Write (W) that
+// overwrites old C; the subsequent linalg.matmul still reads+writes C (RW).
 func.func @zero_c_accesses(%A: memref<16x16xi8>, %B: memref<16x16xi8>) {
   %z = arith.constant 0 : i32
   %a = memref.alloc() : memref<16x16xi8>
@@ -47,4 +47,4 @@ func.func @zero_c_accesses(%A: memref<16x16xi8>, %B: memref<16x16xi8>) {
 // CHECK: kind=W op=linalg.fill
 // CHECK: buf=0(role=A) kind=R op=linalg.matmul
 // CHECK: buf=1(role=B) kind=R op=linalg.matmul
-// CHECK: buf=2(role=C) kind=W op=linalg.matmul
+// CHECK: buf=2(role=C) kind=RW op=linalg.matmul

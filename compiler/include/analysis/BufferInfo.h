@@ -26,7 +26,7 @@ enum class SeedKind { Zero, Loaded };
 /// How a single operation accesses a local root buffer's contents.
 /// Write is a pure overwrite (does not read prior data in that buffer, e.g.
 /// linalg.copy destination or linalg.fill); ReadWrite reads prior data and
-/// overwrites it (e.g. linalg.matmul's accumulator output).
+/// overwrites it (e.g. linalg.matmul's accumulator output `C = C + A*B`).
 enum class AccessKind { Read, Write, ReadWrite };
 
 /// One read/write access to a tracked local root buffer, recorded by BufferInfo

@@ -1,4 +1,5 @@
 #include "analysis/BufferInfo.h"
+#include "analysis/LivenessPlan.h"
 #include "perf/dialect/PerfDialect.h"
 #include "planning/Passes.h"
 
@@ -21,6 +22,7 @@
 int main(int argc, char **argv) {
   lucid::planning::registerPlanningPasses();
   lucid::analysis::registerBufferInfoPass();
+  lucid::analysis::registerLivenessPlanPass();
 
   mlir::DialectRegistry registry;
   registry.insert<perf::PerfDialect, mlir::arith::ArithDialect,

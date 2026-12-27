@@ -289,9 +289,10 @@ BufferInfoAnalysis::create(mlir::Operation *scope) {
       continue;
 
     if (auto matmul = llvm::dyn_cast<mlir::linalg::MatmulOp>(event)) {
-      // Matmul A and B are pure reads; C (outs) is read+write in promoted IR
-      // (loaded seed accumulates onto initial C; zero seed accumulates after
-      // an explicit local zero fill, which is itself a Write access).
+      // Linalg DPS matmul always computes C = C + A * B, so A and B are pure
+      // reads and C (outs) is read+write on the current IR. (A prior zero fill
+      // or load copy is recorded as a pure Write, which severs dependence on
+      // any older C value in dataflow analysis.)
       mlir::Value a = matmul.getDpsInputOperand(0)->get();
       mlir::Value b = matmul.getDpsInputOperand(1)->get();
       mlir::Value c = matmul.getDpsInitOperand(0)->get();
@@ -307,10 +308,7 @@ BufferInfoAnalysis::create(mlir::Operation *scope) {
       if (bIdx)
         recordAccess(event, *bIdx, pos, AccessKind::Read);
       if (cIdx)
-        recordAccess(event, *cIdx, pos,
-                     result.buffers[*cIdx].seedKind == SeedKind::Loaded
-                         ? AccessKind::ReadWrite
-                         : AccessKind::Write);
+        recordAccess(event, *cIdx, pos, AccessKind::ReadWrite);
       continue;
     }
 

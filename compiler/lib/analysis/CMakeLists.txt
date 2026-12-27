@@ -1,5 +1,6 @@
 add_mlir_library(MLIRLucidAnalysis
   BufferInfo.cpp
+  LivenessPlan.cpp
 
   LINK_LIBS PUBLIC
   MLIRArithDialect
