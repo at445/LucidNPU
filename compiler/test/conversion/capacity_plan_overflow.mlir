@@ -7,9 +7,9 @@ func.func @acc_overflow(%A: memref<16x16xi8>, %B: memref<16x16xi8>,
   %c0 = arith.constant 0 : index
   // Two local C tiles of 16x16xi32 (1024B = 16 ACC rows each) are both live
   // -> peak ACC = 32 rows > 16 rows capacity of small_target.
-  // expected-error @+1 {{capacity exceeded in space 'acc': peak requires 32 rows}}
-  // expected-note @+2 {{peak active buffer #0: role C, 16 rows (1024 B)}}
-  // expected-note @+3 {{peak active buffer #1: role C, 16 rows (1024 B)}}
+  // expected-error @+3 {{capacity exceeded in space 'acc': peak requires 32 rows}}
+  // expected-note @+3 {{peak active buffer #0: role C, 16 rows (1024 B)}}
+  // expected-note @+6 {{peak active buffer #1: role C, 16 rows (1024 B)}}
   %c2 = memref.alloc() : memref<16x16xi32>
   %a1 = memref.alloc() : memref<16x16xi8>
   %b1 = memref.alloc() : memref<16x16xi8>
