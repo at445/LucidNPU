@@ -187,23 +187,28 @@ CapacityPlanAnalysis::create(mlir::ModuleOp module,
                                        ? 0
                                        : summary.peakActiveBufferIndices.front()]
                                      .alloc->getLoc();
-      auto diag = mlir::emitError(diagLoc)
-                  << "SPAD/ACC capacity exceeded in space '" << summary.spaceName
-                  << "': peak requires " << summary.peakRows << " rows ("
-                  << (summary.peakRows * summary.rowWidthBytes) << " B aligned / "
-                  << summary.peakLogicalBytes << " B raw), capacity is "
-                  << summary.capacityRows << " rows (" << summary.capacityKiB
-                  << " KiB), missing "
-                  << (summary.peakRows - summary.capacityRows) << " rows";
-      diag << "; see attached notes for peak active buffers";
+      std::string activeDesc;
+      llvm::raw_string_ostream activeOs(activeDesc);
+      activeOs << "; peak active buffers: [";
       for (size_t k = 0; k < summary.peakActiveBufferIndices.size(); ++k) {
+        if (k)
+          activeOs << ", ";
         unsigned bi = summary.peakActiveBufferIndices[k];
-        diag.attachNote(bufs[bi].alloc->getLoc())
-            << "peak active buffer #" << k << ": role "
-            << (bufs[bi].role == BufferRole::A ? "A" : bufs[bi].role == BufferRole::B ? "B" : "C")
-            << ", " << result.plan.footprints[bi].rows << " rows ("
-            << result.plan.footprints[bi].bytes << " B)";
+        activeOs << "(buffer #" << bi << ", role "
+                 << (bufs[bi].role == BufferRole::A ? "A" : bufs[bi].role == BufferRole::B ? "B" : "C")
+                 << ", " << result.plan.footprints[bi].rows << " rows)";
       }
+      activeOs << "]";
+
+      mlir::emitError(diagLoc)
+          << "SPAD/ACC capacity exceeded in space '" << summary.spaceName
+          << "': peak requires " << summary.peakRows << " rows ("
+          << (summary.peakRows * summary.rowWidthBytes) << " B aligned / "
+          << summary.peakLogicalBytes << " B raw), capacity is "
+          << summary.capacityRows << " rows (" << summary.capacityKiB
+          << " KiB), missing "
+          << (summary.peakRows - summary.capacityRows) << " rows"
+          << activeDesc;
       capacityExceeded = true;
     }
   }
