@@ -19,11 +19,11 @@ func.func @loaded_seed(
   return
 }
 
-// CHECK: %[[A:.*]] = memref.alloc() : memref<16x32xi8>
+// CHECK: %[[A:.*]] = memref.alloc() {{.*}} : memref<16x32xi8>
 // CHECK-NEXT: linalg.copy ins(%{{.*}}) outs(%[[A]] : memref<16x32xi8>)
-// CHECK: %[[B:.*]] = memref.alloc() : memref<32x8xi8>
+// CHECK: %[[B:.*]] = memref.alloc() {{.*}} : memref<32x8xi8>
 // CHECK-NEXT: linalg.copy ins(%{{.*}}) outs(%[[B]] : memref<32x8xi8>)
-// CHECK: %[[C:.*]] = memref.alloc() : memref<16x8xi32>
+// CHECK: %[[C:.*]] = memref.alloc() {{.*}} : memref<16x8xi32>
 // CHECK-NEXT: linalg.copy ins(%{{.*}}) outs(%[[C]] : memref<16x8xi32>)
 // CHECK: linalg.matmul {lucid.seed = "loaded"}
 // CHECK-SAME: ins(%[[A]], %[[B]] : memref<16x32xi8>, memref<32x8xi8>)

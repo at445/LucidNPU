@@ -28,9 +28,9 @@ func.func @i_outer_j_inner(
 }
 
 // CHECK-LABEL: func.func @i_outer_j_inner
-// CHECK: %[[A:.*]] = memref.alloc() : memref<16x32xi8>
-// CHECK-NEXT: %[[B:.*]] = memref.alloc() : memref<32x16xi8>
-// CHECK-NEXT: %[[C:.*]] = memref.alloc() : memref<16x16xi32>
+// CHECK: %[[A:.*]] = memref.alloc() {{.*}} : memref<16x32xi8>
+// CHECK-NEXT: %[[B:.*]] = memref.alloc() {{.*}} : memref<32x16xi8>
+// CHECK-NEXT: %[[C:.*]] = memref.alloc() {{.*}} : memref<16x16xi32>
 // CHECK-NEXT: scf.for %[[I:.*]] =
 // CHECK-NEXT: %[[A_SRC_I:.*]] = memref.subview
 // CHECK-NEXT: linalg.copy ins(%[[A_SRC_I]]{{.*}}) outs(%[[A]] : memref<16x32xi8>)
@@ -68,7 +68,7 @@ func.func @dependent_a(
 }
 
 // CHECK-LABEL: func.func @dependent_a
-// CHECK: %[[DA:.*]] = memref.alloc() : memref<16x32xi8>
+// CHECK: %[[DA:.*]] = memref.alloc() {{.*}} : memref<16x32xi8>
 // CHECK: scf.for
 // CHECK-NEXT: scf.for
 // CHECK-NEXT: %[[DA_SRC:.*]] = memref.subview
@@ -90,7 +90,7 @@ func.func @direct_a_source(
 
 // A direct loop-invariant source has no subview chain, but its copy is hoisted.
 // CHECK-LABEL: func.func @direct_a_source
-// CHECK: %[[DIRECT_A:.*]] = memref.alloc() : memref<16x32xi8>
+// CHECK: %[[DIRECT_A:.*]] = memref.alloc() {{.*}} : memref<16x32xi8>
 // CHECK: linalg.copy ins(%{{.*}} : memref<16x32xi8>) outs(%[[DIRECT_A]] : memref<16x32xi8>)
 // CHECK: scf.for
 // CHECK: linalg.matmul {{.*}}ins(%[[DIRECT_A]], %{{.*}} : memref<16x32xi8>, memref<32x16xi8>)
@@ -118,7 +118,7 @@ func.func @copy_fill_input(
 
 // Both writes form one invariant initialization group for a matmul input.
 // CHECK-LABEL: func.func @copy_fill_input
-// CHECK: %[[FILLED:.*]] = memref.alloc() : memref<16x32xi8>
+// CHECK: %[[FILLED:.*]] = memref.alloc() {{.*}} : memref<16x32xi8>
 // CHECK: linalg.copy ins(%{{.*}}) outs(%[[FILLED]] : memref<16x32xi8>)
 // CHECK: scf.for
 // CHECK: linalg.matmul {{.*}}ins(%[[FILLED]], %{{.*}} : memref<16x32xi8>, memref<32x16xi8>)
@@ -149,9 +149,9 @@ func.func @j_outer_i_inner(
 }
 
 // CHECK-LABEL: func.func @j_outer_i_inner
-// CHECK: %[[IA:.*]] = memref.alloc() : memref<16x32xi8>
-// CHECK-NEXT: %[[IB:.*]] = memref.alloc() : memref<32x16xi8>
-// CHECK-NEXT: %[[IC:.*]] = memref.alloc() : memref<16x16xi32>
+// CHECK: %[[IA:.*]] = memref.alloc() {{.*}} : memref<16x32xi8>
+// CHECK-NEXT: %[[IB:.*]] = memref.alloc() {{.*}} : memref<32x16xi8>
+// CHECK-NEXT: %[[IC:.*]] = memref.alloc() {{.*}} : memref<16x16xi32>
 // CHECK-NEXT: scf.for
 // CHECK: %[[IB_SRC:.*]] = memref.subview
 // CHECK-NEXT: linalg.copy ins(%[[IB_SRC]]{{.*}}) outs(%[[IB]] : memref<32x16xi8>)

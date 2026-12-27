@@ -183,6 +183,10 @@ private:
     mlir::IRRewriter rewriter(matmul);
     auto local = mlir::memref::AllocOp::create(rewriter, matmul.getLoc(),
                                                getLocalTileType(sourceType));
+    // Distinguish staging tiles created by promote from pre-existing user or
+    // schedule allocations (multibuffer slots, loop accumulators) that promote
+    // merely reuses. Lowering treats the two with distinct lifetime/DMA rules.
+    local->setAttr("lucid.promoted", rewriter.getBoolAttr(true));
     localAllocs.insert(local.getOperation());
     return local;
   }
@@ -257,7 +261,18 @@ private:
 
     // 2. Reuse an existing local initialization, or provide a zero/loaded seed.
     if (auto *initializer = findInitializer(matmul, local, dominance)) {
-      llvm::StringRef seed = llvm::isa<mlir::linalg::FillOp>(initializer) ? "zero" : "loaded";
+      bool isFill = llvm::isa<mlir::linalg::FillOp>(initializer);
+      if (isFill) {
+        auto fillOp = llvm::cast<mlir::linalg::FillOp>(initializer);
+        if (!isZero(fillOp.getDpsInputOperand(0)->get())) {
+          matmul.emitError(
+              "non-zero fill initializer for C is not supported; only zero "
+              "fill (zero seed) or external copy-in (loaded seed) is supported");
+          signalPassFailure();
+          return;
+        }
+      }
+      llvm::StringRef seed = isFill ? "zero" : "loaded";
       matmul->setAttr("lucid.seed",
                       mlir::StringAttr::get(matmul->getContext(), seed));
     } else if (isZeroFilled(original, matmul, dominance)) {
