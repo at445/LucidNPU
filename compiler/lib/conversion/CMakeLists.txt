@@ -3,6 +3,7 @@ add_mlir_library(MLIRLucidConversion
   HoistAllocations.cpp
   TargetGeometry.cpp
   CapacityPlan.cpp
+  AllocationPlan.cpp
 
   DEPENDS
   MLIRPerfOpsIncGen
