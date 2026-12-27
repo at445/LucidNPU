@@ -55,6 +55,9 @@ struct AccessEvent {
 /// deferred to capacity checking and allocation planning.
 struct BufferInfo {
   mlir::Operation *alloc = nullptr;
+  /// True when this root allocation was created by `--promote` (tagged with
+  /// `lucid.promoted`), false when it existed in the input IR before promote.
+  bool isPromoted = false;
   BufferRole role = BufferRole::A;
   SeedKind seedKind = SeedKind::Loaded;
 

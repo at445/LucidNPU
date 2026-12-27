@@ -58,6 +58,9 @@ struct FlowNode {
 
   // Stmt
   int64_t pos = -1;
+  // If: dense position span [beginPos, endPos) covering all branch statements.
+  int64_t beginPos = -1;
+  int64_t endPos = -1;
   llvm::BitVector reads;
   llvm::BitVector writes;
 
@@ -262,11 +265,13 @@ void solveToFixedPoint(FlowNode &rootSeq) {
 /// statement or passing through to future readers) plus `writes` (new values
 /// written into this root during this slot).
 ///
-/// Note on branches: branch-local buffers are tracked per-position by union of
-/// branch occupancy. In structured scf.if, a buffer used only in `then` is only
-/// written/read inside `then`'s positions, so it naturally occupies only those
-/// positions (never positions exclusively belonging to `else` after its last
-/// read unless its value crosses the merge point).
+/// Branch note: `then` and `else` execute at the SAME dynamic point in time
+/// (mutually exclusive paths), NOT one after another. Numbering their
+/// statements sequentially and assigning each branch disjoint positions would
+/// make branch-local slots (e.g. multibuffer B0 in `then`, B1 in `else`) look
+/// non-overlapping and let AllocationPlan alias them to the same rows. To avoid
+/// that unsound aliasing, occupancy is unioned across all positions of an `If`
+/// span so buffers live in different branches overlap over the whole `If`.
 void collectSlotActivity(FlowNode &node,
                          llvm::SmallVectorImpl<llvm::BitVector> &slotActive) {
   if (node.kind == FlowNode::Stmt) {
@@ -281,11 +286,23 @@ void collectSlotActivity(FlowNode &node,
   }
   for (FlowNode &child : node.children)
     collectSlotActivity(child, slotActive);
+
+  if (node.kind == FlowNode::If && node.beginPos >= 0 && node.endPos > node.beginPos) {
+    llvm::BitVector merged(node.liveIn.size());
+    for (int64_t p = node.beginPos; p < node.endPos; ++p) {
+      if (static_cast<size_t>(p) < slotActive.size())
+        merged |= slotActive[p];
+    }
+    for (int64_t p = node.beginPos; p < node.endPos; ++p) {
+      if (static_cast<size_t>(p) >= slotActive.size())
+        slotActive.resize(p + 1, llvm::BitVector(node.liveIn.size()));
+      slotActive[p] |= merged;
+    }
+  }
 }
 
-/// Assign dense lexical positions 0..M-1 to leaf Stmt nodes (one position per
-/// statement touching local tiles) so live intervals never have artificial
-/// gaps caused by non-memory SSA ops occupying event coordinates.
+/// Assign dense positions to leaf Stmt nodes. An `If` records the contiguous
+/// position span covering all of its branch statements.
 int64_t assignDensePositions(FlowNode &node, int64_t nextPos) {
   if (node.kind == FlowNode::Stmt) {
     if (node.pos >= 0 || node.localDef.any() || node.localUse.any()) {
@@ -294,8 +311,13 @@ int64_t assignDensePositions(FlowNode &node, int64_t nextPos) {
     }
     return nextPos;
   }
+  int64_t begin = nextPos;
   for (FlowNode &child : node.children)
     nextPos = assignDensePositions(child, nextPos);
+  if (node.kind == FlowNode::If) {
+    node.beginPos = begin;
+    node.endPos = nextPos;
+  }
   return nextPos;
 }
 

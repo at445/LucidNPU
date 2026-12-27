@@ -28,8 +28,15 @@ mlir::MemRefType getLocalTileType(mlir::MemRefType sourceType) {
 mlir::Operation *findInitializer(mlir::linalg::MatmulOp matmul,
                                  mlir::Value tile,
                                  const mlir::DominanceInfo &dominance) {
-  mlir::Operation *initializer = nullptr;
+  // A pre-allocated slot (multibuffer / pipeline) may have multiple writes
+  // across prologue, epilogue and conditional branches. Among writes that
+  // strictly dominate this matmul, all lie on a single dominator chain, so
+  // picking the one not dominated by any other candidate yields the closest
+  // (most recent) dominating initializer.
+  mlir::Operation *closest = nullptr;
   for (mlir::Operation *user : tile.getUsers()) {
+    if (llvm::isa<mlir::memref::DeallocOp>(user))
+      continue;
     bool isInitializer = false;
     if (auto copy = llvm::dyn_cast<mlir::linalg::CopyOp>(user)) {
       isInitializer = copy.getDpsInitOperand(0)->get() == tile;
@@ -45,15 +52,12 @@ mlir::Operation *findInitializer(mlir::linalg::MatmulOp matmul,
       return nullptr;
     }
 
-    if (!isInitializer)
+    if (!isInitializer || !dominance.properlyDominates(user, matmul))
       continue;
-    if (initializer)
-      return nullptr;
-    initializer = user;
+    if (!closest || dominance.properlyDominates(closest, user))
+      closest = user;
   }
-  if (!initializer || !dominance.properlyDominates(initializer, matmul))
-    return nullptr;
-  return initializer;
+  return closest;
 }
 
 bool isZero(mlir::Value value) {

@@ -222,6 +222,7 @@ BufferInfoAnalysis::create(mlir::Operation *scope) {
 
     BufferInfo info;
     info.alloc = alloc.getOperation();
+    info.isPromoted = alloc->hasAttr("lucid.promoted");
     info.role = it->second;
     if (info.role == BufferRole::C)
       info.seedKind = seeds[alloc.getOperation()];
