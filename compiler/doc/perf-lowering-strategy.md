@@ -58,7 +58,6 @@ BufferInfo {
   root alloc
   role: A / B / C
   bytes
-  rows（由 target 行宽换算）
   firstUse
   lastUse
   owningLoop
@@ -67,12 +66,16 @@ BufferInfo {
 }
 ```
 
+> `BufferInfo` 只记录与硬件无关的程序事实，不读取 `perf.target_def`。
+> 目标相关的换算（SPAD/ACC 池选择、`row_width_bytes` → `rows` 行数换算、
+> `capacity_kib` 容量约束）留到 `CapacityPlan` / `AllocationPlan` 阶段进行。
+
 ### 3.3 为什么需要这些信息
 
 - `root`：以真正的内存根为单位，避免把 view 当成独立容量。
-- `role`：决定 A/B 进入 SPAD，C 进入 ACC。
-- `bytes`：容量计算的基础。
-- `rows`：与 `#perf.space<base, rows>` 的分配单位一致。
+- `role`：后续容量检查/地址分配据此决定 A/B 进入 SPAD，C 进入 ACC。
+- `bytes`：硬件无关的字节数事实；容量检查阶段再按 target 行宽换算 `rows`，
+  与 `#perf.space<base, rows>` 的分配单位一致。
 - `firstUse/lastUse`：生命周期分析的依据。
 - `owningLoop`：区分循环内临时实例和跨循环存活的 buffer。
 - `seedKind`：复用 promote 已识别的 zero-seed 信息，避免重复反推。
