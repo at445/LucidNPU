@@ -2,6 +2,7 @@
 #include "analysis/LivenessPlan.h"
 #include "conversion/AllocationPlan.h"
 #include "conversion/CapacityPlan.h"
+#include "conversion/LowerToPerf.h"
 #include "perf/dialect/PerfDialect.h"
 #include "planning/Passes.h"
 
@@ -21,12 +22,19 @@
 #include "mlir/IR/DialectRegistry.h"
 #include "mlir/Tools/mlir-opt/MlirOptMain.h"
 
+namespace lucid::conversion {
+void registerUnrollScfForPass();
+}
+
+
 int main(int argc, char **argv) {
+  lucid::conversion::registerUnrollScfForPass();
   lucid::planning::registerPlanningPasses();
   lucid::analysis::registerBufferInfoPass();
   lucid::analysis::registerLivenessPlanPass();
   lucid::conversion::registerCapacityPlanPass();
   lucid::conversion::registerAllocationPlanPass();
+  lucid::conversion::registerLowerToPerfPass();
 
   mlir::DialectRegistry registry;
   registry.insert<perf::PerfDialect, mlir::arith::ArithDialect,

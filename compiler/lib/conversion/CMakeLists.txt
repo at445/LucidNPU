@@ -4,12 +4,15 @@ add_mlir_library(MLIRLucidConversion
   TargetGeometry.cpp
   CapacityPlan.cpp
   AllocationPlan.cpp
+  LowerToPerf.cpp
+  UnrollScfForPass.cpp
 
   DEPENDS
   MLIRPerfOpsIncGen
 
   LINK_LIBS PUBLIC
   MLIRArithDialect
+  MLIRAffineDialect
   MLIRFuncDialect
   MLIRIR
   MLIRLinalgDialect
@@ -19,6 +22,7 @@ add_mlir_library(MLIRLucidConversion
   MLIRPerfDialect
   MLIRRewrite
   MLIRSCFDialect
+  MLIRSCFUtils
   MLIRTransformUtils
 )
 
