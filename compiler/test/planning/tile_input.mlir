@@ -32,19 +32,19 @@ module {
 // CHECK: %[[N:c[0-9]+(_[0-9]+)?]] = arith.constant 512 : index
 // CHECK: %[[TM:c[0-9]+(_[0-9]+)?]] = arith.constant 128 : index
 // CHECK: %[[TN:c[0-9]+(_[0-9]+)?]] = arith.constant 128 : index
-// CHECK: %[[OUTER:.*]] = scf.for %[[I:.*]] = %[[C0]] to %[[M]] step %[[TM]]
-// CHECK-SAME: iter_args(%[[C_OUTER:.*]] = %[[INIT]]) -> (memref<512x512xi32>)
+// After bufferization the accumulator is written in place through memref
+// subviews, so the loops carry no iter_args.
+// CHECK: scf.for %[[I:.*]] = %[[C0]] to %[[M]] step %[[TM]] {
+// CHECK-NOT: iter_args
 // CHECK: %[[A_TILE:.*]] = memref.subview %[[A]][%[[I]], %[[C0]]] [128, 512] [1, 1]
-// CHECK: %[[ROW:.*]] = scf.for %[[J:.*]] = %[[C0]] to %[[N]] step %[[TN]]
-// CHECK-SAME: iter_args(%[[C_INNER:.*]] = %[[C_OUTER]]) -> (memref<512x512xi32>)
+// CHECK: scf.for %[[J:.*]] = %[[C0]] to %[[N]] step %[[TN]] {
+// CHECK-NOT: iter_args
 // CHECK: %[[B_TILE:.*]] = memref.subview %[[B]][%[[C0]], %[[J]]] [512, 128] [1, 1]
-// CHECK: %[[C_TILE:.*]] = memref.subview %[[C_INNER]][%[[I]], %[[J]]] [128, 128] [1, 1]
+// CHECK: %[[C_TILE:.*]] = memref.subview %[[INIT]][%[[I]], %[[J]]] [128, 128] [1, 1]
 // CHECK: linalg.matmul ins(%[[A_TILE]], %[[B_TILE]] :
 // CHECK-SAME: memref<128x512xi8, strided<[512, 1], offset: ?>>,
 // CHECK-SAME: memref<512x128xi8, strided<[512, 1], offset: ?>>)
 // CHECK-SAME: outs(%[[C_TILE]] : memref<128x128xi32, strided<[512, 1], offset: ?>>)
-// CHECK: scf.yield %[[C_INNER]] : memref<512x512xi32>
-// CHECK: scf.yield %[[ROW]] : memref<512x512xi32>
-// CHECK: return %[[OUTER]] : memref<512x512xi32>
+// CHECK: return %[[INIT]] : memref<512x512xi32>
 // CHECK-NOT: tensor.
 // CHECK-NOT: perf.

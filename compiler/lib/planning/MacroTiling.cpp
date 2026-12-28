@@ -19,6 +19,7 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
+#include "mlir/Pass/PassManager.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Casting.h"
 #include "mlir/Transforms/RegionUtils.h"
@@ -95,15 +96,116 @@ private:
               type.getShape(), type.getElementType(),
               mlir::MemRefLayoutAttrInterface{}, memorySpace);
         };
-    mlir::bufferization::BufferizationState state;
-    if (mlir::failed(mlir::bufferization::runOneShotModuleBufferize(
-            getOperation(), options, state))) {
-      signalPassFailure();
-      return;
+    // runOneShotModuleBufferize only sees the functions directly inside the
+    // module it is given. The input may carry code in nested modules (e.g.
+    // alongside a top-level perf.target_def), so bufferize every module.
+    llvm::SmallVector<mlir::ModuleOp> modules;
+    getOperation().walk([&](mlir::ModuleOp op) { modules.push_back(op); });
+    for (mlir::ModuleOp op : modules) {
+      mlir::bufferization::BufferizationState state;
+      if (mlir::failed(
+              mlir::bufferization::runOneShotModuleBufferize(op, options,
+                                                             state))) {
+        signalPassFailure();
+        return;
+      }
     }
+
+    // After bufferization, memref iter_args that simply forward the same
+    // buffer every iteration are dead SSA plumbing: drop them.
+    removeRedundantIterArgs();
 
     mlir::IRRewriter rewriter(&getContext());
     lucid::planning::runDCE(rewriter, getOperation().getRegion());
+  }
+
+  /// Drop `scf.for` iter_args whose yielded value is the corresponding block
+  /// argument itself. After bufferization these args just forward the same
+  /// memref every iteration; removing them also lets DCE clean up the
+  /// loop-carried subview/copy scaffolding that only existed to keep the
+  /// value-semantics accumulator alive.
+  void removeRedundantIterArgs() {
+    // Collect inner loops first (post-order). Rebuilding an outer loop
+    // invalidates pointers to loops inside it, so process innermost loops
+    // before their parents.
+    llvm::SmallVector<mlir::scf::ForOp> loops;
+    getOperation().walk<mlir::WalkOrder::PostOrder>(
+        [&](mlir::scf::ForOp op) { loops.push_back(op); });
+
+    for (mlir::scf::ForOp op : loops) {
+      mlir::Block *body = op.getBody();
+      auto yield = llvm::cast<mlir::scf::YieldOp>(body->getTerminator());
+      unsigned numIterArgs = op.getInitArgs().size();
+
+      // An iter_arg is redundant when the loop always yields the block
+      // argument itself (the same buffer is forwarded every iteration).
+      llvm::BitVector redundant(numIterArgs, false);
+      for (unsigned i = 0; i < numIterArgs; ++i)
+        if (yield.getOperand(i) == body->getArgument(1 + i))
+          redundant.set(i);
+      if (redundant.none())
+        continue;
+
+      mlir::IRRewriter rewriter(op);
+      mlir::ValueRange initArgs = op.getInitArgs();
+
+      llvm::SmallVector<mlir::Value> keptInit;
+      for (unsigned i = 0; i < numIterArgs; ++i)
+        if (!redundant.test(i))
+          keptInit.push_back(initArgs[i]);
+
+      rewriter.setInsertionPoint(op);
+      auto newLoop = mlir::scf::ForOp::create(
+          rewriter, op.getLoc(), op.getLowerBound(), op.getUpperBound(),
+          op.getStep(), keptInit);
+      mlir::Block *newBody = newLoop.getBody();
+      // ForOp::create inserts a default (empty) yield terminator; drop it so
+      // the cloned body can provide the real one.
+      newBody->getTerminator()->erase();
+
+      // Map old block args: induction var -> new induction var; a redundant
+      // iter_arg -> its init value (same buffer every iteration); a kept
+      // iter_arg -> the new body's corresponding block argument.
+      mlir::IRMapping mapping;
+      mapping.map(body->getArgument(0), newBody->getArgument(0));
+      unsigned keptIdx = 0;
+      for (unsigned i = 0; i < numIterArgs; ++i) {
+        if (redundant.test(i))
+          mapping.map(body->getArgument(1 + i), initArgs[i]);
+        else
+          mapping.map(body->getArgument(1 + i),
+                      newBody->getArgument(1 + keptIdx++));
+      }
+
+      // Clone the body ops into the new loop, rewriting the yield for the
+      // kept iter_args only.
+      rewriter.setInsertionPointToStart(newBody);
+      for (mlir::Operation &inner : *body) {
+        if (auto innerYield = llvm::dyn_cast<mlir::scf::YieldOp>(&inner)) {
+          llvm::SmallVector<mlir::Value> keptYield;
+          for (unsigned i = 0; i < numIterArgs; ++i)
+            if (!redundant.test(i))
+              keptYield.push_back(
+                  mapping.lookupOrDefault(innerYield.getOperand(i)));
+          mlir::scf::YieldOp::create(rewriter, innerYield.getLoc(), keptYield);
+        } else {
+          rewriter.clone(inner, mapping);
+        }
+      }
+
+      // Replace uses of the old loop results: a redundant result forwards its
+      // init value; a kept result comes from the new loop. The old op then has
+      // no uses left and can be erased.
+      keptIdx = 0;
+      for (unsigned i = 0; i < numIterArgs; ++i) {
+        if (redundant.test(i))
+          rewriter.replaceAllUsesWith(op->getResult(i), initArgs[i]);
+        else
+          rewriter.replaceAllUsesWith(op->getResult(i),
+                                      newLoop.getResult(keptIdx++));
+      }
+      rewriter.eraseOp(op);
+    }
   }
 
   void tileMatmul(mlir::linalg::MatmulOp op) {

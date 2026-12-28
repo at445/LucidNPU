@@ -824,8 +824,7 @@ public:
     }
 
     llvm::SmallVector<mlir::func::FuncOp, 4> funcs;
-    for (mlir::func::FuncOp f : module.getOps<mlir::func::FuncOp>())
-      funcs.push_back(f);
+    module.walk([&](mlir::func::FuncOp f) { funcs.push_back(f); });
 
     for (mlir::func::FuncOp f : funcs) {
       bool hasMatmul = false;
