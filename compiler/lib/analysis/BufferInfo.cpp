@@ -62,6 +62,8 @@ mlir::memref::AllocOp traceRootAlloc(mlir::Value value) {
 /// Collect memory-effecting operations that touch memrefs in lexical program
 /// order. Structured control flow (scf.for / scf.if) is traversed transparently
 /// so program points can be compared across nested loop levels.
+/// Ops that declare MemoryEffectOpInterface but report no effects (e.g.
+/// arith.constant, memref.subview) are skipped so positions stay dense.
 void collectMemoryEvents(mlir::Region &region,
                          llvm::SmallVectorImpl<mlir::Operation *> &events) {
   for (mlir::Block &block : region) {
@@ -71,7 +73,12 @@ void collectMemoryEvents(mlir::Region &region,
           collectMemoryEvents(inner, events);
         continue;
       }
-      if (llvm::isa<mlir::MemoryEffectOpInterface>(op))
+      auto iface = llvm::dyn_cast<mlir::MemoryEffectOpInterface>(op);
+      if (!iface)
+        continue;
+      llvm::SmallVector<mlir::MemoryEffects::EffectInstance> effects;
+      iface.getEffects(effects);
+      if (!effects.empty())
         events.push_back(&op);
     }
   }
@@ -415,7 +422,7 @@ BufferInfoAnalysis::getBufferIndex(mlir::Operation *alloc) const {
   return it->second;
 }
 
-void BufferInfoAnalysis::print(llvm::raw_ostream &os, bool showAccesses) const {
+void BufferInfoAnalysis::print(llvm::raw_ostream &os) const {
   os << "BufferInfo: buffers=" << buffers.size() << '\n';
   for (const BufferInfo &info : buffers) {
     mlir::AsmState state(info.alloc->getParentOp());
@@ -430,7 +437,7 @@ void BufferInfoAnalysis::print(llvm::raw_ostream &os, bool showAccesses) const {
        << " copy_out=" << info.copyOut.size()
        << " initializers=" << info.initializers.size() << '\n';
   }
-  if (showAccesses && !buffers.empty()) {
+  if (!buffers.empty()) {
     os << "AccessEvents: count=" << accesses.size() << '\n';
     mlir::Operation *scopeRoot = buffers.front().alloc;
     while (scopeRoot->getParentOp() &&
@@ -459,15 +466,8 @@ public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(BufferInfoInspectPass)
 
   BufferInfoInspectPass() = default;
-  BufferInfoInspectPass(const BufferInfoInspectPass &other) : PassWrapper(other) {
-    showAccesses = other.showAccesses.getValue();
-  }
 
   llvm::StringRef getArgument() const override { return "buffer-info"; }
-
-  mlir::Pass::Option<bool> showAccesses{
-      *this, "show-accesses", llvm::cl::init(false),
-      llvm::cl::desc("Also print the per-root read/write AccessEvent table")};
 
   llvm::StringRef getDescription() const override {
     return "Compute and print BufferInfo facts for promoted local tiles";
@@ -482,7 +482,7 @@ public:
         return;
       }
       llvm::outs() << "Function @" << func.getName() << ": ";
-      analysis->print(llvm::outs(), showAccesses.getValue());
+      analysis->print(llvm::outs());
     }
   }
 };

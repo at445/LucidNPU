@@ -107,7 +107,7 @@ public:
   std::optional<unsigned> getBufferIndex(mlir::Operation *alloc) const;
 
   /// Print a human-readable summary (stdout/testing).
-  void print(llvm::raw_ostream &os, bool showAccesses = false) const;
+  void print(llvm::raw_ostream &os) const;
 
 private:
   llvm::SmallVector<BufferInfo, 8> buffers;

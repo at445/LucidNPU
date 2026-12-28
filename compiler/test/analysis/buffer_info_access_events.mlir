@@ -1,6 +1,6 @@
 // AccessEvent table: per-root read/write classification and alias resolution
 // via views/subviews, ordered by program-event pos.
-// RUN: lucid-opt %s --promote --buffer-info='show-accesses' | FileCheck %s
+// RUN: lucid-opt %s --promote --buffer-info | FileCheck %s
 
 func.func @loaded_c_accesses(%A: memref<32x16xi8>, %B: memref<16x16xi8>,
                              %C: memref<16x16xi32>) {
