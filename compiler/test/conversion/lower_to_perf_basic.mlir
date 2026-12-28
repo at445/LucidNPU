@@ -1,7 +1,7 @@
 // LowerToPerf: macro lowering of promote-tagged local tiles into perf.alloc /
 // perf.dma_load / perf.matmul / perf.dma_store with token dependencies, keeping
 // scf.for loops intact for downstream unrolling/expansion.
-// RUN: lucid-opt %s --promote --lower-to-perf='target-file=%inputs/gemmini_target.mlir' | FileCheck %s
+// RUN: lucid-opt %s --promote --target-file=%inputs/gemmini_target.mlir --lower-to-perf | FileCheck %s
 
 func.func @loaded_matmul(%A: memref<32x64xi8>, %B: memref<64x32xi8>,
                          %C: memref<32x32xi32>) -> memref<32x32xi32> {

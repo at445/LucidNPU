@@ -251,15 +251,9 @@ class CapacityPlanInspectPass
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(CapacityPlanInspectPass)
 
-  mlir::Pass::Option<std::string> targetFile{
-      *this, "target-file", llvm::cl::init(""),
-      llvm::cl::desc("Path to standalone MLIR file containing perf.target_def")};
-
   CapacityPlanInspectPass() = default;
   CapacityPlanInspectPass(const CapacityPlanInspectPass &other)
-      : PassWrapper(other) {
-    targetFile = other.targetFile.getValue();
-  }
+      : PassWrapper(other) {}
 
   llvm::StringRef getArgument() const override { return "capacity-plan"; }
 
@@ -269,7 +263,7 @@ public:
 
   void runOnOperation() override {
     mlir::ModuleOp module = getOperation();
-    auto target = lucid::conversion::resolveTarget(module, targetFile.getValue());
+    auto target = lucid::conversion::resolveTarget(module);
     if (mlir::failed(target)) {
       signalPassFailure();
       return;

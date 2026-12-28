@@ -53,14 +53,14 @@ struct ResolvedTarget {
   std::string getExecutorKind(llvm::StringRef kind) const;
 };
 
-/// Resolve target hardware configuration for `moduleOp`:
-/// 1. If `targetFile` is non-empty: parse that standalone .mlir file and find
-///    exactly one `perf.target_def` in it (error if none or multiple).
-/// 2. Otherwise: search `moduleOp` itself for `perf.target_def` (error if none
-///    or more than one).
+/// Resolve target hardware configuration for `moduleOp`, in priority order:
+/// 1. If the top-level `--target-file` option was given: 
+//     parse that standalone .mlir file and find exactly one
+///    `perf.target_def` in it (error if none or multiple).
+/// 2. Otherwise: silently search `moduleOp` itself for `perf.target_def`
+///    (error if none or more than one).
 /// Emits error diagnostics and returns failure on any invalid condition.
-mlir::FailureOr<ResolvedTarget> resolveTarget(mlir::ModuleOp moduleOp,
-                                              llvm::StringRef targetFile);
+mlir::FailureOr<ResolvedTarget> resolveTarget(mlir::ModuleOp moduleOp);
 
 } // namespace lucid::conversion
 

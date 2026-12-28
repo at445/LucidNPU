@@ -2,7 +2,7 @@
 // is expanded in place into M/N tile loops with a K-chain per output tile:
 // fresh slice at k=0 (with D preload), middle continue slices in a loop, and a
 // final continue+writeback slice. Default mode emits no helper functions.
-// RUN: lucid-opt %s --expand-micro-matmul='target-file=%inputs/gemmini_target.mlir' | FileCheck %s
+// RUN: lucid-opt %s --target-file=%inputs/gemmini_target.mlir --expand-micro-matmul | FileCheck %s
 
 func.func @macro_mm(
     %A: memref<128x512xi8, #perf.space<"spad", 0, 4096>>,

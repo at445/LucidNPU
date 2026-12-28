@@ -1,6 +1,6 @@
 // LowerToPerf: a pre-existing local tile root that escapes (e.g. returned to
 // caller) is not a local scratch slot and must be rejected with a clear error.
-// RUN: lucid-opt %s --lower-to-perf='target-file=%inputs/gemmini_target.mlir' --verify-diagnostics
+// RUN: lucid-opt %s --target-file=%inputs/gemmini_target.mlir --lower-to-perf --verify-diagnostics
 
 func.func @escaping_tile(%A: memref<16x16xi8>, %B: memref<16x16xi8>,
                          %C: memref<16x16xi32>) -> memref<16x16xi8> {

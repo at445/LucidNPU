@@ -200,9 +200,6 @@ class ExpandMicroMatmulPass
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(ExpandMicroMatmulPass)
 
-  mlir::Pass::Option<std::string> targetFile{
-      *this, "target-file", llvm::cl::init(""),
-      llvm::cl::desc("Path to standalone MLIR file containing perf.target_def")};
   mlir::Pass::Option<bool> keepMicroFunc{
       *this, "keep-micro-func", llvm::cl::init(false),
       llvm::cl::desc("Keep each micro-matmul expansion in a helper func.func "
@@ -210,7 +207,6 @@ public:
 
   ExpandMicroMatmulPass() = default;
   ExpandMicroMatmulPass(const ExpandMicroMatmulPass &other) : PassWrapper(other) {
-    targetFile = other.targetFile.getValue();
     keepMicroFunc = other.keepMicroFunc.getValue();
   }
 
@@ -227,7 +223,7 @@ public:
 
   void runOnOperation() override {
     mlir::ModuleOp module = getOperation();
-    auto target = resolveTarget(module, targetFile.getValue());
+    auto target = resolveTarget(module);
     if (mlir::failed(target)) {
       signalPassFailure();
       return;

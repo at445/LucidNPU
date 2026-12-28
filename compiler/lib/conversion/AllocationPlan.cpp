@@ -321,15 +321,9 @@ class AllocationPlanInspectPass
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(AllocationPlanInspectPass)
 
-  mlir::Pass::Option<std::string> targetFile{
-      *this, "target-file", llvm::cl::init(""),
-      llvm::cl::desc("Path to standalone MLIR file containing perf.target_def")};
-
   AllocationPlanInspectPass() = default;
   AllocationPlanInspectPass(const AllocationPlanInspectPass &other)
-      : PassWrapper(other) {
-    targetFile = other.targetFile.getValue();
-  }
+      : PassWrapper(other) {}
 
   llvm::StringRef getArgument() const override { return "allocation-plan"; }
 
@@ -339,7 +333,7 @@ public:
 
   void runOnOperation() override {
     mlir::ModuleOp module = getOperation();
-    auto target = lucid::conversion::resolveTarget(module, targetFile.getValue());
+    auto target = lucid::conversion::resolveTarget(module);
     if (mlir::failed(target)) {
       signalPassFailure();
       return;

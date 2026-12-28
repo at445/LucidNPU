@@ -2,7 +2,7 @@
 // across then/else branches, not created by promote) keep their separate
 // physical placements, keep scf.for/scf.if, and carry compact per-root tokens
 // rather than exploding into two token iter_args per root per kind.
-// RUN: lucid-opt %s --promote --lower-to-perf='target-file=%inputs/gemmini_target.mlir' | FileCheck %s
+// RUN: lucid-opt %s --promote --target-file=%inputs/gemmini_target.mlir --lower-to-perf | FileCheck %s
 
 func.func @preexisting_multibuffer(
     %A: memref<128x512xi8>, %B: memref<512x512xi8>, %C: memref<128x512xi32>) {

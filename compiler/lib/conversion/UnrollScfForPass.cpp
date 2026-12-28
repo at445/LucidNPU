@@ -40,7 +40,10 @@ public:
       for (mlir::Dialect *d : getContext().getLoadedDialects())
         if (d)
           d->getCanonicalizationPatterns(patterns);
-      mlir::applyPatternsGreedily(mod, std::move(patterns));
+      if (mlir::failed(mlir::applyPatternsGreedily(mod, std::move(patterns)))) {
+        signalPassFailure();
+        return;
+      }
     }
   }
 };

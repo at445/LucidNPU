@@ -1,6 +1,6 @@
 // ExpandMicroMatmul rejects macro dimensions that are not divisible by the
 // target array's instruction limits (16 here) instead of emitting ragged tiles.
-// RUN: lucid-opt %s --expand-micro-matmul='target-file=%inputs/gemmini_target.mlir' --verify-diagnostics
+// RUN: lucid-opt %s --target-file=%inputs/gemmini_target.mlir --expand-micro-matmul --verify-diagnostics
 
 func.func @bad_m(%A: memref<20x16xi8, #perf.space<"spad", 0, 20>>,
                  %B: memref<16x16xi8, #perf.space<"spad", 20, 16>>,

@@ -1,6 +1,6 @@
 // Capacity overflow diagnostic on small_target (SPAD 4 KiB = 256 rows,
 // ACC 1 KiB = 16 rows).
-// RUN: lucid-opt %s --promote --capacity-plan='target-file=%inputs/small_target.mlir' --verify-diagnostics
+// RUN: lucid-opt %s --promote --target-file=%inputs/small_target.mlir --capacity-plan --verify-diagnostics
 
 func.func @acc_overflow(%A: memref<16x16xi8>, %B: memref<16x16xi8>,
                         %C: memref<32x64xi32>) {

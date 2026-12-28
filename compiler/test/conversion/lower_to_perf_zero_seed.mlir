@@ -1,6 +1,6 @@
 // LowerToPerf: zero-seeded local C tile omits both the C DMA load and the
 // optional D operand on perf.matmul (hardware zero seed).
-// RUN: lucid-opt %s --promote --lower-to-perf='target-file=%inputs/gemmini_target.mlir' | FileCheck %s
+// RUN: lucid-opt %s --promote --target-file=%inputs/gemmini_target.mlir --lower-to-perf | FileCheck %s
 
 func.func @zero_seed_matmul(%A: memref<32x8xi8>, %B: memref<8x32xi8>,
                             %C: memref<32x32xi32>) {

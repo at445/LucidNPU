@@ -779,14 +779,8 @@ class LowerToPerfPass
 public:
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(LowerToPerfPass)
 
-  mlir::Pass::Option<std::string> targetFile{
-      *this, "target-file", llvm::cl::init(""),
-      llvm::cl::desc("Path to standalone MLIR file containing perf.target_def")};
-
   LowerToPerfPass() = default;
-  LowerToPerfPass(const LowerToPerfPass &other) : PassWrapper(other) {
-    targetFile = other.targetFile.getValue();
-  }
+  LowerToPerfPass(const LowerToPerfPass &other) : PassWrapper(other) {}
 
   llvm::StringRef getArgument() const override { return "lower-to-perf"; }
 
@@ -802,7 +796,7 @@ public:
 
   void runOnOperation() override {
     mlir::ModuleOp module = getOperation();
-    auto target = lucid::conversion::resolveTarget(module, targetFile.getValue());
+    auto target = lucid::conversion::resolveTarget(module);
     if (mlir::failed(target)) {
       signalPassFailure();
       return;

@@ -1,6 +1,6 @@
 // AllocationPlan: lifetime-aware base_row assignment; non-overlapping
 // lifetimes reuse physical rows, overlapping ones receive disjoint intervals.
-// RUN: lucid-opt %s --liveness-plan --allocation-plan='target-file=%inputs/gemmini_target.mlir' | FileCheck %s
+// RUN: lucid-opt %s --liveness-plan --target-file=%inputs/gemmini_target.mlir --allocation-plan | FileCheck %s
 
 // Three 16x16xi8 A/B-like local buffers: each 256B = 16 SPAD rows.
 // B0 (role=A) live [0..4), A2 (role=A) live [4..8) -> disjoint, can share rows.

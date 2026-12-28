@@ -1,0 +1,124 @@
+OVERVIEW: LucidNPU optimizer driver
+
+Available Dialects: arith, builtin, func, linalg, memref, pdl, perf, scf, tensor
+USAGE: lucid-opt [options] <input file>
+
+OPTIONS:
+
+Color Options:
+
+  --color                                              - Use colors in output (default=autodetect)
+
+General options:
+
+  --allow-unregistered-dialect                         - Allow operation with no registered dialects
+  --dump-pass-pipeline                                 - Print the pipeline that will be run
+  --elide-resource-data-from-bytecode                  - Elide resources when generating bytecode
+  --emit-bytecode                                      - Emit bytecode when generating output
+  --emit-bytecode-version=<value>                      - Use specified bytecode when generating output
+  --irdl-file=<filename>                               - IRDL file to register before processing the input
+  --list-passes                                        - Print the list of registered passes and exit
+  --load-dialect-plugin=<string>                       - Load dialects from plugin library
+  --load-pass-plugin=<string>                          - Load passes from plugin library
+  --log-actions-to=<string>                            - Log action execution to a file, or stderr if  '-' is passed
+  --log-mlir-actions-filter=<string>                   - Comma separated list of locations to filter actions from logging
+  Compiler passes to run
+    Passes:
+      --allocation-plan                                -   Run lifetime-aware SPAD/ACC address allocation planning
+      --buffer-info                                    -   Compute and print BufferInfo facts for promoted local tiles
+        --show-accesses                                - Also print the per-root read/write AccessEvent table
+      --capacity-plan                                  -   Run BufferInfo, LivenessPlan and SPAD/ACC capacity planning
+      --expand-micro-matmul                            -   Expand macro perf.matmul into array-sized micro matmul instructions
+        --keep-micro-func                              - Keep each micro-matmul expansion in a helper func.func invoked via func.call instead of inlining it
+      --hoist-allocations                              -   Hoist reusable local tile storage and invariant matmul inputs
+      --j-pipeline                                     -   Match macro-tiled GEMMs and construct a three-stage j-pipeline
+      --liveness-plan                                  -   Compute and print LivenessPlan intervals using BufferInfo
+      --lower-to-perf                                  -   Lower promoted local-tile Linalg IR to macro Perf IR
+      --macro-tiling                                   -   Tile a static Linalg GEMM and bufferize the tiled module
+        --tile-m=<long>                                - Macro-tile size along the M dimension
+        --tile-n=<long>                                - Macro-tile size along the N dimension
+      --promote                                        -   Promote tiled Linalg matmul operands to independent local tiles
+      --unroll-scf-for                                 -   Fully unroll constant-bound scf.for loops and fold index constants
+  --mlir-debug-counter=<string>                        - Comma separated list of debug counter skip and count arguments
+  --mlir-diagnostic-verbosity-level=<value>            - Choose level of diagnostic information
+    =errors                                            -   Errors only
+    =warnings                                          -   Errors and warnings
+    =remarks                                           -   Errors, warnings and remarks
+  --mlir-disable-diagnostic-notes                      - Disable diagnostic notes.
+  --mlir-disable-threading                             - Disable multi-threading within MLIR, overrides any further call to MLIRContext::enableMultiThreading()
+  --mlir-elide-elementsattrs-if-larger=<uint>          - Elide ElementsAttrs with "..." that have more elements than the given upper limit
+  --mlir-elide-resource-strings-if-larger=<uint>       - Elide printing value of resources if string is too long in chars.
+  --mlir-enable-debugger-hook                          - Enable Debugger hook for debugging MLIR Actions
+  --mlir-generate-reproducer=<filename>                - Generate an mlir reproducer at the provided filename (no crash required)
+  --mlir-output-format=<value>                         - Output format for timing data
+    =text                                              -   display the results in text format
+    =json                                              -   display the results in JSON format
+  --mlir-pass-pipeline-crash-reproducer=<string>       - Generate a .mlir reproducer file at the given output path if the pass manager crashes or fails
+  --mlir-pass-pipeline-local-reproducer                - When generating a crash reproducer, attempt to generated a reproducer with the smallest pipeline.
+  --mlir-pass-statistics                               - Display the statistics of each pass
+  --mlir-pass-statistics-display=<value>               - Display method for pass statistics
+    =list                                              -   display the results in a merged list sorted by pass name
+    =pipeline                                          -   display the results with a nested pipeline view
+  --mlir-pretty-debuginfo                              - Print pretty debug info in MLIR output
+  --mlir-print-debug-counter                           - Print out debug counter information after all counters have been accumulated
+  --mlir-print-debuginfo                               - Print debug info in MLIR output
+  --mlir-print-elementsattrs-with-hex-if-larger=<long> - Print DenseElementsAttrs with a hex string that have more elements than the given upper limit (use -1 to disable)
+  --mlir-print-ir-after=<pass-arg>                     - Print IR after specified passes
+  --mlir-print-ir-after-all                            - Print IR after each pass
+  --mlir-print-ir-after-change                         - When printing the IR after a pass, only print if the IR changed
+  --mlir-print-ir-after-failure                        - When printing the IR after a pass, only print if the pass failed
+  --mlir-print-ir-before=<pass-arg>                    - Print IR before specified passes
+  --mlir-print-ir-before-all                           - Print IR before each pass
+  --mlir-print-ir-module-scope                         - When printing IR for print-ir-[before|after]{-all} always print the top-level operation
+  --mlir-print-ir-tree-dir=<string>                    - When printing the IR before/after a pass, print file tree rooted at this directory. Use in conjunction with mlir-print-ir-* flags
+  --mlir-print-local-scope                             - Print with local scope and inline information (eliding aliases for attributes, types, and locations)
+  --mlir-print-op-on-diagnostic                        - When a diagnostic is emitted on an operation, also print the operation as an attached note
+  --mlir-print-skip-regions                            - Skip regions when printing ops.
+  --mlir-print-stacktrace-on-diagnostic                - When a diagnostic is emitted, also print the stack trace as an attached note
+  --mlir-print-unique-ssa-ids                          - Print unique SSA ID numbers for values, block arguments and naming conflicts across all regions
+  --mlir-print-value-users                             - Print users of operation results and block arguments as a comment
+  --mlir-timing                                        - Display execution times
+  --mlir-timing-display=<value>                        - Display method for timing data
+    =list                                              -   display the results in a list sorted by total time
+    =tree                                              -   display the results ina with a nested tree view
+  --mlir-use-nameloc-as-prefix                         - Print SSA IDs using NameLocs as prefixes
+  --mlir-very-unsafe-disable-verifier-on-parsing       - Disable the verifier on parsing (very unsafe)
+  --no-implicit-module                                 - Disable implicit addition of a top-level module op during parsing
+  -o <filename>                                        - Output filename
+  --output-split-marker=<string>                       - Split marker to use for merging the ouput
+  --pass-pipeline=<string>                             - Textual description of the pass pipeline to run
+  --profile-actions-to=<string>                        - Profile action execution to a file, or stderr if  '-' is passed
+  --run-reproducer                                     - Run the pipeline stored in the reproducer
+  --show-dialects                                      - Print the list of registered dialects and exit
+  --split-input-file[=<string>]                          - Split the input file into chunks using the given or default marker and process each chunk independently
+  --target-file=<string>                               - Path to a standalone .mlir file containing exactly one perf.target_def. Intended as a CI convenience; the canonical workflow keeps the target inline in the input module.
+  --verify-diagnostics                                 - Check that emitted diagnostics match expected-* lines on the corresponding line
+  --verify-diagnostics=<value>                         - Check that emitted diagnostics match expected-* lines on the corresponding line
+    =all                                               -   Check all diagnostics (expected, unexpected, near-misses)
+    =<empty>                                           -   Check all diagnostics (expected, unexpected, near-misses)
+    =only-expected                                     -   Check only expected diagnostics
+  --verify-each                                        - Run the verifier after each transformation pass
+  --verify-roundtrip                                   - Round-trip the IR after parsing and ensure it succeeds
+
+Generic Options:
+
+  --help                                               - Display available options (--help-hidden for more)
+  --help-list                                          - Display list of available options (--help-list-hidden for more)
+  --version                                            - Display the version of this program
+
+Remark Options:
+Filter remarks by regular expression (llvm::Regex syntax).
+
+  --remark-format=<value>                              - Specify the format for remark output.
+    =emitRemark                                        -   Print as emitRemark to command-line
+    =yaml                                              -   Print yaml file
+    =bitstream                                         -   Print bitstream file
+  --remark-policy=<value>                              - Specify the policy for remark output.
+    =all                                               -   Print all remarks
+    =final                                             -   Print final remarks
+  --remarks-filter=<string>                            - Show all remarks: passed, missed, failed, analysis
+  --remarks-filter-analyse=<string>                    - Show analysis remarks
+  --remarks-filter-failed=<string>                     - Show failed remarks
+  --remarks-filter-missed=<string>                     - Show missed remarks
+  --remarks-filter-passed=<string>                     - Show passed remarks
+  --remarks-output-file=<string>                       - Output file for yaml and bitstream remark formats. Default is mlir-remarks.yaml or mlir-remarks.bitstream

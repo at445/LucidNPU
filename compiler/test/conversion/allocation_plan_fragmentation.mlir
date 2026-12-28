@@ -1,6 +1,6 @@
 // External fragmentation diagnostic: concurrent live demand fits the
 // 128-row SPAD capacity, yet greedy placement cannot find a contiguous hole.
-// RUN: lucid-opt %s --allocation-plan='target-file=%inputs/frag_target.mlir' --verify-diagnostics
+// RUN: lucid-opt %s --target-file=%inputs/frag_target.mlir --allocation-plan --verify-diagnostics
 
 func.func @frag(%extA0: memref<20x8xi8>, %extA1: memref<20x8xi8>, %extA2: memref<28x8xi8>, %extA3: memref<32x8xi8>, %extA4: memref<28x8xi8>, %extA5: memref<28x8xi8>, %inB: memref<8x16xi8>) {
   // expected-error @+1 {{external fragmentation: concurrent demand}}

@@ -1,6 +1,6 @@
 // ExpandMicroMatmul leaves matmuls already within the array's instruction
 // limits untouched (zero-seed, 16x16x16 stays a single micro instruction).
-// RUN: lucid-opt %s --expand-micro-matmul='target-file=%inputs/gemmini_target.mlir' | FileCheck %s
+// RUN: lucid-opt %s --target-file=%inputs/gemmini_target.mlir --expand-micro-matmul | FileCheck %s
 
 func.func @small_mm(%A: memref<16x16xi8, #perf.space<"spad", 0, 16>>,
                     %B: memref<16x16xi8, #perf.space<"spad", 16, 16>>,

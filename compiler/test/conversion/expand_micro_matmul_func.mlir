@@ -3,7 +3,7 @@
 // matmul site is replaced by a clean func.call. Identical macro matmuls share
 // the same helper. Two sequential matmuls with identical shape but one without
 // D use distinct helpers because their operand lists differ.
-// RUN: lucid-opt %s --expand-micro-matmul='target-file=%inputs/gemmini_target.mlir keep-micro-func=true' | FileCheck %s
+// RUN: lucid-opt %s --target-file=%inputs/gemmini_target.mlir --expand-micro-matmul='keep-micro-func=true' | FileCheck %s
 
 func.func @caller(%A: memref<32x32xi8, #perf.space<"spad", 0, 64>>,
                   %B: memref<32x32xi8, #perf.space<"spad", 64, 64>>,

@@ -1,6 +1,6 @@
 // CapacityPlan: converts bytes to rows using target geometry, separates SPAD
 // and ACC pools, and computes peaks from LivenessPlan intervals.
-// RUN: lucid-opt %s --promote --capacity-plan='target-file=%inputs/gemmini_target.mlir' | FileCheck %s
+// RUN: lucid-opt %s --promote --target-file=%inputs/gemmini_target.mlir --capacity-plan | FileCheck %s
 
 func.func @matmul_tiles(%A: memref<32x32xi8>, %B: memref<32x64xi8>,
                         %C: memref<32x64xi32>) {

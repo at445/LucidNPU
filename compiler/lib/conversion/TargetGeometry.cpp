@@ -9,6 +9,19 @@
 #include "mlir/IR/DialectRegistry.h"
 #include "mlir/Parser/Parser.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/Support/CommandLine.h"
+
+/// Standalone top-level `--target-file` option, independent of any specific
+/// pass. It exists mainly as a CI convenience so test pipelines can inject a
+/// target without editing the input IR. When omitted, the target is resolved
+/// silently from the `perf.target_def` inside the input module, which is the
+/// canonical workflow.
+static llvm::cl::opt<std::string> globalTargetFile(
+    "target-file", llvm::cl::init(""),
+    llvm::cl::desc(
+        "Path to a standalone .mlir file containing exactly one "
+        "perf.target_def. Intended as a CI convenience; the canonical "
+        "workflow keeps the target inline in the input module."));
 
 namespace {
 
@@ -108,11 +121,13 @@ std::string ResolvedTarget::getExecutorKind(llvm::StringRef kind) const {
   return {};
 }
 
-mlir::FailureOr<ResolvedTarget>
-resolveTarget(mlir::ModuleOp moduleOp, llvm::StringRef targetFile) {
+mlir::FailureOr<ResolvedTarget> resolveTarget(mlir::ModuleOp moduleOp) {
   ResolvedTarget result;
 
-  if (!targetFile.empty()) {
+  // The top-level --target-file (CI convenience) overrides the inline target.
+  llvm::StringRef effectiveFile = globalTargetFile.getValue();
+
+  if (!effectiveFile.empty()) {
     mlir::DialectRegistry registry;
     registry.insert<perf::PerfDialect, mlir::arith::ArithDialect,
                     mlir::func::FuncDialect, mlir::memref::MemRefDialect>();
@@ -120,13 +135,16 @@ resolveTarget(mlir::ModuleOp moduleOp, llvm::StringRef targetFile) {
     context->loadAllAvailableDialects();
 
     auto parsed = std::make_shared<mlir::OwningOpRef<mlir::ModuleOp>>(
-        mlir::parseSourceFile<mlir::ModuleOp>(targetFile.str(), context.get()));
+        mlir::parseSourceFile<mlir::ModuleOp>(effectiveFile.str(),
+                                              context.get()));
     if (!*parsed || !parsed->get()) {
-      moduleOp.emitError("failed to parse target MLIR file '") << targetFile << "'";
+      moduleOp.emitError("failed to parse target MLIR file '")
+          << effectiveFile << "'";
       return mlir::failure();
     }
     mlir::Operation *parsedRoot = parsed->get().getOperation();
-    auto td = extractSingleTargetDef(parsedRoot, targetFile, moduleOp.getLoc());
+    auto td =
+        extractSingleTargetDef(parsedRoot, effectiveFile, moduleOp.getLoc());
     if (mlir::failed(td))
       return mlir::failure();
 
